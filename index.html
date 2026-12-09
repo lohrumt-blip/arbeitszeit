@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arbeitszeit</title>
+<meta name="claude:search" content="Handy-App zur Arbeitszeiterfassung: Monat wählen, Tage antippen und Dienstbeginn, Dienstende, Pause und Art eintragen. Die App rechnet Soll, Ist, Überstunden, Nachtstunden, Zulagen und Tagegeld und erzeugt den Monat als PDF zum Versenden. Stundenzettel, Dienstplan, Zeiterfassung.">
+<meta name="theme-color" content="#1F3864">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arbeitszeit">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: ruhiges Arbeitswerkzeug, klar und groß, für den Daumen gemacht.
+   IDEA: das Dienstbuch – jede Zeile ein Tag, farbig wie im Formular (Sa blau, So grün, Feiertag orange).
+   PICTURE: die Tagesliste selbst, darüber das große Überstunden-Konto.
+   COLOUR and TYPE: Formular-Marineblau als Kopf, weißer Grund, Orange als Signal; Systemschrift (SF Pro).
+   LAYOUT: Kopf mit Monatswahl, Konto-Karte, Liste; Tag öffnet als Blatt von unten. */
+:root{color-scheme:light dark;
+--bg:light-dark(#EEF1F6,#0B1220);--card:light-dark(#FFFFFF,#141E33);--ink:light-dark(#152238,#E8EDF6);--mute:light-dark(#5D6A80,#9AA7BD);
+--line:light-dark(#DCE2EC,#26324A);--navy:#1F3864;--navy2:light-dark(#2F5597,#7FA6E8);--acc:#E8833A;--accbg:light-dark(#FCE4D2,#4A2C17);
+--sa:light-dark(#DCEAF7,#1A2E48);--sab:#9BC2E6;--so:light-dark(#E3F0D8,#1C3322);--sob:#A9D08E;--ft:light-dark(#FBE2D2,#45281A);--ftb:#F4B084;
+--good:light-dark(#1E7A3C,#7DD69A);--bad:light-dark(#B3261E,#FF8A80);--chip:light-dark(#EEF2F8,#1D2943);--chipOn:#1F3864;--input:light-dark(#F6F8FB,#0F182A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--navy2);outline-offset:2px}
+.top{background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) max(16px,env(safe-area-inset-right)) 14px max(16px,env(safe-area-inset-left));position:sticky;top:0;z-index:5}
+.top .row{display:flex;align-items:center;gap:8px;max-width:760px;margin:0 auto}
+.mbtn{background:rgba(255,255,255,.12);border:0;color:#fff;width:44px;height:44px;border-radius:12px;font-size:22px;flex:none}
+.mtitle{flex:1;background:none;border:0;color:#fff;font-size:22px;font-weight:700;text-align:center;padding:6px 0;line-height:1.1}
+.mtitle small{display:block;font-size:13px;font-weight:500;opacity:.75}
+.wrap{max-width:760px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.konto{background:var(--card);border-radius:18px;padding:16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);border:0;width:100%;text-align:left}
+.konto .big{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.5px;white-space:nowrap}
+.konto .big.warn{color:var(--acc)}
+.lbl{font-size:13px;color:var(--mute)}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-self:end}
+.mini div{background:var(--chip);border-radius:10px;padding:6px 8px}
+.mini b{display:block;font-size:16px;white-space:nowrap}
+.chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.chips span{background:var(--chip);border-radius:999px;padding:4px 10px;font-size:13px;white-space:nowrap}
+.chips span.ok{background:light-dark(#D7F0DF,#173524);color:var(--good)}
+.konto .more{grid-column:1/-1;font-size:13px;color:var(--navy2);font-weight:600}
+.ueb{background:var(--card);border-radius:18px;padding:14px 16px;margin-top:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);border:0;width:100%;text-align:left;display:block}
+.ueb h3{margin:0 0 8px;font-size:15px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.ueb h3 span{color:var(--navy2);font-size:13px}
+.ut{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 18px minmax(0,1fr);gap:6px 6px;align-items:center}
+.ut .h{font-size:12px;color:var(--mute);text-align:right}
+.ut .l{font-size:15px}
+.ut .v{font-size:17px;font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ut .a{color:var(--mute);text-align:center}
+.ut .v.man::after{content:" ✎";font-size:12px;color:var(--acc)}
+.ueb .foot{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+.ueb .foot b{color:var(--ink)}
+.mrow{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(4,minmax(0,1fr));gap:4px;align-items:center;width:100%;border:0;background:transparent;border-bottom:1px solid var(--line);padding:10px 2px;text-align:right;font-variant-numeric:tabular-nums;font-size:15px}
+.mrow:last-child{border-bottom:0}
+.mrow>:first-child{text-align:left;font-weight:600}
+.mrow.hd{font-size:12px;color:var(--mute);padding-top:0}
+.mrow.cur{background:var(--chip);border-radius:8px}
+.zrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.zrow:last-child{border-bottom:0}.zrow b{white-space:nowrap}
+.prog{height:8px;background:var(--chip);border-radius:4px;overflow:hidden;margin-top:4px}.prog i{display:block;height:100%;background:var(--navy2)}
+.hint{font-size:13px;color:var(--mute);margin:14px 4px 6px}
+.list{background:var(--card);border-radius:18px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.day{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;border:0;background:transparent;text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);min-height:64px}
+.day:last-child{border-bottom:0}
+.day .d{border-left:6px solid transparent;padding-left:10px;text-align:center;line-height:1.05}
+.day .d b{display:block;font-size:22px}.day .d span{font-size:13px;color:var(--mute);font-weight:600}
+.day.sa{background:var(--sa)}.day.sa .d{border-color:var(--sab)}
+.day.so{background:var(--so)}.day.so .d{border-color:var(--sob)}
+.day.ft{background:var(--ft)}.day.ft .d{border-color:var(--ftb)}
+.day.today .d b{color:#fff;background:var(--navy);border-radius:10px;display:inline-block;padding:2px 6px}
+.day .m{display:flex;flex-direction:column;gap:3px}
+.day .t{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day .t.empty{font-weight:400;color:var(--mute)}
+.day .s{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 8px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--chip);color:var(--ink)}
+.tag.u{background:#D9E7FF;color:#1F3864}.tag.k{background:#FFE0E0;color:#8A1C1C}.tag.f{background:#E9DDFB;color:#4B2A85}.tag.t{background:#FFF0C2;color:#6B4D00}
+.day .r{text-align:right;white-space:nowrap}
+.day .r b{display:block;font-size:17px}.day .r span{font-size:13px;color:var(--mute)}
+.pos,.day .r .pos{color:var(--good)}.neg,.day .r .neg{color:var(--bad)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:light-dark(rgba(255,255,255,.92),rgba(11,18,32,.92));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));z-index:6}
+.bar .row{max-width:760px;margin:0 auto;display:flex;gap:10px}
+.btn{border:0;border-radius:14px;min-height:50px;padding:0 18px;font-weight:700;font-size:17px;background:var(--chip);color:var(--ink)}
+.btn.pri{background:var(--navy);color:#fff;flex:1}
+.btn.acc{background:var(--acc);color:#fff}
+.btn.ghost{background:transparent;color:var(--navy2)}
+.btn.small{min-height:40px;font-size:15px;padding:0 14px}
+/* Blätter */
+.sheet{position:fixed;inset:0;z-index:20;display:none}
+.sheet.open{display:block}
+.sheet .bd{position:absolute;inset:0;background:rgba(5,10,20,.45)}
+.sheet .pn{position:absolute;left:0;right:0;bottom:0;max-height:94vh;max-height:94dvh;background:var(--bg);border-radius:20px 20px 0 0;display:flex;flex-direction:column;max-width:760px;margin:0 auto;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sheet .pn{animation:none}}
+.sh{display:flex;align-items:center;gap:6px;padding:12px 12px 10px;border-bottom:1px solid var(--line);background:var(--card);border-radius:20px 20px 0 0}
+.sh h2{flex:1;margin:0;font-size:19px;text-align:center;line-height:1.15}
+.sh h2 small{display:block;font-size:13px;font-weight:600;color:var(--mute)}
+.sb{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
+.sec{background:var(--card);border-radius:16px;padding:12px;margin-bottom:12px}
+.sec h3{margin:0 0 8px;font-size:15px;color:var(--mute);font-weight:600}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ch{border:2px solid transparent;background:var(--chip);border-radius:12px;min-height:46px;padding:4px 6px;font-size:15px;font-weight:600;line-height:1.1}
+.ch.on{background:var(--chipOn);color:#fff}
+.times{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.tf label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.tin{display:flex;align-items:center;background:var(--input);border:1px solid var(--line);border-radius:14px;padding:0 4px 0 12px;min-height:60px}
+.tin input{flex:1;border:0;background:transparent;font-size:26px;font-weight:700;min-height:56px;padding:0;width:100%;font-variant-numeric:tabular-nums}
+.tin input::-webkit-date-and-time-value{text-align:left}
+.tin .x{border:0;background:none;color:var(--mute);font-size:18px;width:34px;height:44px;flex:none}
+.tin input::-webkit-calendar-picker-indicator{display:none}
+.presets{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.presets button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-size:15px;font-weight:600;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin-top:6px}
+.note.warn{color:var(--acc);font-weight:600}
+.fld{display:block;margin-bottom:10px}
+.fld>span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.fld input,.fld select,.fld textarea{width:100%;font-size:17px;background:var(--input);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:10px 12px}
+.fld textarea{min-height:70px;resize:vertical}
+.step{display:flex;gap:8px;align-items:center}
+.step input{text-align:center}
+.step button{flex:none;width:52px;height:48px;border-radius:12px;border:0;background:var(--chip);font-size:22px;font-weight:700}
+.res{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.res div{background:var(--chip);border-radius:10px;padding:6px 8px}
+.res b{display:block;font-size:16px;white-space:nowrap}
+.sums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sums div{background:var(--card);border-radius:12px;padding:8px 10px}
+.sums b{display:block;font-size:18px}
+.sums .hl{background:var(--navy);color:#fff}.sums .hl .lbl{color:#cdd8ec}
+.sums .hl.warn{background:var(--acc)}
+.set{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set .lt{font-size:15px}.set .lt small{display:block;font-size:12px;color:var(--mute)}
+.set input,.set select{width:100%;font-size:17px;text-align:right;background:var(--input);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:6px 10px}
+.set select{text-align:left}
+.ylist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ylist button.has::after{content:" •";color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#152238;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.dlg{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(5,10,20,.5);padding:20px}
+.dlg.open{display:flex}
+.dlg .box{background:var(--card);border-radius:18px;padding:18px;max-width:380px;width:100%}
+.dlg p{margin:0 0 14px}
+.dlg .row{display:flex;gap:10px;justify-content:flex-end}
+.sync{font-size:13px;color:var(--mute);text-align:center;margin:12px 0 0}
+@media(max-width:400px){.konto{grid-template-columns:1fr}.konto .big{font-size:36px}.res{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 .ch{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="row">
+  <button class="mbtn" id="prevM" aria-label="Vormonat">‹</button>
+  <button class="mtitle" id="mTitle"><span id="mName">Monat</span><small id="mSub">Arbeitszeit</small></button>
+  <button class="mbtn" id="nextM" aria-label="Nächster Monat">›</button>
+</div></header>
+
+<main class="wrap">
+  <button class="konto" id="konto" aria-label="Alle Monatssummen anzeigen">
+    <div><div class="lbl">Überstunden gesamt</div><div class="big" id="kUeber">0,00</div><div class="lbl" id="kCarry">inkl. Übertrag 0,00</div></div>
+    <div class="mini"><div><span class="lbl">Soll</span><b id="kSoll">0</b></div><div><span class="lbl">Ist</span><b id="kIst">0</b></div><div><span class="lbl">Saldo</span><b id="kSaldo">0</b></div></div>
+    <div class="chips" id="kChips"></div>
+    <div class="more">Alle Summen und Überträge ›</div>
+  </button>
+  <button class="ueb" id="ueb" aria-label="Überträge anzeigen und ändern">
+    <h3>Überträge<span>ändern ›</span></h3>
+    <div class="ut" id="uebT"></div>
+    <div class="foot" id="uebF"></div>
+  </button>
+  <p class="hint">Tag antippen, um Dienst, Zeiten und Pause einzutragen. Leere Werktage zählen als Soll erfüllt.</p>
+  <div class="list" id="list"></div>
+  <p class="sync" id="sync"></p>
+</main>
+
+<nav class="bar"><div class="row">
+  <button class="btn" id="setBtn" aria-label="Einstellungen">⚙︎</button>
+  <button class="btn" id="yearBtn">Jahr</button>
+  <button class="btn pri" id="pdfBtn">PDF senden</button>
+</div></nav>
+
+<!-- Tag -->
+<section class="sheet" id="dayS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh">
+      <button class="btn ghost small" id="dPrev" aria-label="Vortag">‹</button>
+      <h2 id="dTitle">Tag</h2>
+      <button class="btn ghost small" id="dNext" aria-label="Nächster Tag">›</button>
+      <button class="btn pri small" style="flex:none" data-close>Fertig</button>
+    </div>
+    <div class="sb" id="dBody">
+      <div class="sec"><h3>Art</h3><div class="grid3" id="dArt"></div></div>
+      <div class="sec">
+        <h3>Dienstzeit</h3>
+        <div class="times">
+          <div class="tf"><label for="b1">Beginn</label><div class="tin"><input type="time" id="b1"><button class="x" data-clr="b1" aria-label="Beginn löschen">✕</button></div></div>
+          <div class="tf"><label for="e1">Ende</label><div class="tin"><input type="time" id="e1"><button class="x" data-clr="e1" aria-label="Ende löschen">✕</button></div></div>
+        </div>
+        <div class="presets" id="presets"></div>
+        <div class="note" id="mid1"></div>
+        <div id="zweit" hidden>
+          <h3 style="margin-top:12px">Zweiter Dienst am selben Tag</h3>
+          <div class="times">
+            <div class="tf"><label for="b2">Beginn 2</label><div class="tin"><input type="time" id="b2"><button class="x" data-clr="b2" aria-label="Beginn 2 löschen">✕</button></div></div>
+            <div class="tf"><label for="e2">Ende 2</label><div class="tin"><input type="time" id="e2"><button class="x" data-clr="e2" aria-label="Ende 2 löschen">✕</button></div></div>
+          </div>
+        </div>
+        <button class="btn ghost small" id="zweitBtn" style="margin-top:6px;padding-left:0">+ Zweiter Dienst</button>
+      </div>
+      <div class="sec"><h3>Pause</h3><div class="grid3" id="dPause"></div></div>
+      <div class="sec"><h3>Termin</h3><div class="grid3" id="dTermin"></div></div>
+      <div class="sec">
+        <h3>Ergebnis für diesen Tag</h3>
+        <div class="res" id="dRes"></div>
+      </div>
+      <div class="sec">
+        <label class="fld"><span>Stunden-Korrektur +/− (z. B. 1,5 oder −0,5)</span>
+          <div class="step"><button id="plusMinus" aria-label="0,25 weniger">−</button><input id="plus" inputmode="decimal" placeholder="0"><button id="plusPlus" aria-label="0,25 mehr">+</button></div></label>
+        <label class="fld" style="margin:0"><span>Bemerkung</span><textarea id="bem" rows="2" placeholder="optional"></textarea></label>
+      </div>
+      <div class="grid2">
+        <button class="btn" id="dCopy">Wie Vortag</button>
+        <button class="btn" id="dClear">Tag leeren</button>
+      </div>
+      <button class="btn pri" id="dGo" style="width:100%;margin-top:10px">Nächster Tag ›</button>
+    </div>
+  </div>
+</section>
+
+<!-- Summen -->
+<section class="sheet" id="sumS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><h2 id="sTitle">Monatssummen</h2><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb">
+      <div class="sums" id="sums"></div>
+      <div class="sec" style="margin-top:12px">
+        <h3>Überträge in diesen Monat</h3>
+        <p class="note" style="margin:0 0 8px">Leer lassen = automatisch aus dem Vormonat in der App. Nur eintragen, wenn du einen Wert von Hand vorgeben willst (z. B. im ersten Monat).</p>
+        <div id="carryF"></div>
+      </div>
+      <button class="btn" id="mClear" style="width:100%">Alle Eingaben dieses Monats löschen</button>
+    </div>
+  </div>
+</section>
+
+<!-- Monat wählen -->
+<section class="sheet" id="monS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><button class="btn ghost small" id="yPrev" aria-label="Vorjahr">‹</button><h2 id="yTitle">2026</h2><button class="btn ghost small" id="yNext" aria-label="Nächstes Jahr">›</button><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb"><div class="ylist" id="ylist"></div><button class="btn" id="toToday" style="width:100%;margin-top:12px">Zum aktuellen Monat</button></div>
+  </div>
+</section>
+
+<!-- Jahr -->
+<section class="sheet" id="yearS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><button class="btn ghost small" id="jPrev" aria-label="Vorjahr">‹</button><h2 id="jTitle">Jahr</h2><button class="btn ghost small" id="jNext" aria-label="Nächstes Jahr">›</button><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb" id="jBody"></div>
+  </div>
+</section>
+
+<!-- Einstellungen -->
+<section class="sheet" id="setS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><h2>Einstellungen</h2><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb" id="setBody"></div>
+  </div>
+</section>
+
+<div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="restoreIn" accept=".json,application/json" hidden>
+
+<script src="calc.js"></script>
+<script src="jspdf.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

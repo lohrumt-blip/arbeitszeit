@@ -1,0 +1,7 @@
+Arbeitszeit-App (eigenstaendig, ohne Claude-Abo)
+
+1. Alle Dateien in diesem Ordner auf GitHub Pages (oder Netlify) hochladen.
+2. Die Adresse auf dem iPhone in Safari oeffnen.
+3. Teilen -> "Zum Home-Bildschirm".
+Die App funktioniert danach auch offline. Deine Daten bleiben nur auf dem iPhone:
+bitte ab und zu unter Einstellungen -> "Sicherung speichern" eine Sicherung machen.
