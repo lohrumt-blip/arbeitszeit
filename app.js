@@ -96,12 +96,25 @@ function calcYear(y, depth, bis) {
   const t28 = Math.min(maxT, t25 + t27) + extra;
   const t29 = Math.min(max2, t26 + (up ? af : 0) - n2 * Math.min(t27, Math.max(0, maxT - t25)));
   const urlaub = sum(S => S.urlaub);
+  // Urlaubskonto Monat für Monat: Stand am Monatsanfang (eingetragen oder automatisch) − Urlaub + Zusatzurlaub
+  const zuBis = j => { const p = ms.slice(0, j), hb = p.reduce((a, x) => a + x.S.zuHalb, 0), a2 = p.reduce((a, x) => a + (x.S.paare >= x.S.set.paare ? 0 : x.S.nacht), 0);
+    const tt26 = yi.zu2 + a2, afj = p[j - 1].S.zuUeb, upj = Math.floor((tt26 + afj) / n2) > Math.floor(tt26 / n2);
+    return Math.min(maxT, Math.floor(hb / 2) + (upj ? Math.floor((tt26 + afj) / n2) : Math.floor(tt26 / n2))) + extra; };
+  const konto = []; let stand = g("set_urlaub") + yi.rest, vorZu = 0, letzterEintrag = 0;
+  ms.forEach((x, i) => {
+    const c = monthData(y, i + 1).carry || {}, zu = zuBis(i + 1), man = isSet(c.urlaub);
+    const start = man ? num(c.urlaub) : stand, plus = zu - vorZu + (isSet(c.zut) ? num(c.zut) : 0);
+    if (man) letzterEintrag = i + 1;
+    const ende = start - x.S.urlaub + plus;
+    konto.push({start, man, genommen: x.S.urlaub, plus, zuHand: isSet(c.zut) ? num(c.zut) : 0, ende});
+    stand = ende; vorZu = zu;
+  });
   const tm = [["Sport", "set_tsport"], ["Schießen", "set_tschiess"], ["Schießtest", "set_ttest"], ["Einsatztraining", "set_tetr"]]
     .map(([n, s]) => { const done = sum(S => S.termin[n]); const soll = g(s); return {n, soll, done, offen: Math.max(0, soll - done)}; });
   const r = {ms, yi, ueber: ms[bis - 1].S.ueber, saldo: sum(S => S.saldo), soll: sum(S => S.soll), ist: sum(S => S.ist), nacht: sum(S => S.nacht),
     n06: sum(S => S.n06), duz: sum(S => S.duz), tg: sum(S => S.tg), tgTage: sum(S => S.tgTage), dwz: sum(S => S.dwz), gesamt: sum(S => S.gesamt),
     krank: sum(S => S.krank), da: sum(S => S.da), f: sum(S => S.f), pause: sum(S => S.pauseAnr), erfuellt: ms.filter(x => x.S.ok).length,
-    urlaub, anspruch: g("set_urlaub"), rest: g("set_urlaub") + yi.rest + t28 - urlaub,
+    urlaub, anspruch: g("set_urlaub"), rest: stand, konto, letzterEintrag,
     zu: {halb, t25, ag, t26, t27, t28, t29, af}, tm, tmOffen: tm.reduce((a, x) => a + x.offen, 0)};
   memo.set(k, r); return r;
 }
@@ -331,7 +344,19 @@ function fillSums() {
   $("sums").innerHTML = SUMS.map(([l, k, hl]) => `<div class="${hl ? "hl" : ""}${k === "sum_ueber" && S.ueber > S.set.warn ? " warn" : ""}"><span class="lbl">${esc(l)}</span><b>${esc(String(out[k] || "").replace("-", "−"))}</b></div>`).join("");
   const c = monthData(cur.y, cur.m).carry || {};
   $("carryF").innerHTML = CARRY.map(([k, l]) => `<div class="set"><div class="lt">${l}<small>${carry.manual[k] ? "von Hand · automatisch wäre " + de(carry.auto[k]) : "automatisch " + esc(carry.src)}</small></div><input inputmode="decimal" data-c="${k}" value="${esc(c[k] || "")}" placeholder="${de(carry.auto[k])}"></div>`).join("") +
-    `<p class="note">Im Januar kommen die Werte aus „Überträge aus dem Vorjahr“ (Knopf „Jahr“ unten). In den Folgemonat gehen: Überstunden ${deS(S.ueber)}, Nachtstd. ${de(S.nUeb)}, Zusatzurlaub ${de(S.zuUeb)} Std.</p>`;
+    `<p class="note">Im Januar kommen die Werte aus „Überträge aus dem Vorjahr“ (Knopf „Jahr“ unten). In den Folgemonat gehen: Überstunden ${deS(S.ueber)}, Nachtstd. ${de(S.nUeb)}, Zusatzurlaub ${de(S.zuUeb)} Std.</p>` +
+    urlaubSec(cur.y, cur.m, c);
+}
+function urlaubSec(y, m, c) {
+  const K = calcYear(y, 0, m).konto[m - 1];
+  const autoStart = m === 1 ? calcYear(y, 0, 1).konto[0].start : calcYear(y, 0, m - 1).konto[m - 2].ende;
+  return `<h3 style="margin-top:16px">Urlaub in diesem Monat (Tage)</h3>
+    <div class="set"><div class="lt">Resturlaub am Monatsanfang<small>${K.man ? "von Hand · automatisch wäre " + nf(autoStart) : "automatisch"} · z. B. Stand laut Dienststelle</small></div><input inputmode="decimal" data-c="urlaub" value="${esc(c.urlaub || "")}" placeholder="${nf(autoStart)}"></div>
+    <div class="set"><div class="lt">Zusatzurlaub gutschreiben<small>Tage, die du dazubekommen hast (leer = nur automatisch)</small></div><input inputmode="decimal" data-c="zut" value="${esc(c.zut || "")}" placeholder="0"></div>
+    <div class="zrow"><span>Stand am Monatsanfang</span><b>${nf(K.start)}</b></div>
+    <div class="zrow"><span>− Urlaub genommen</span><b>${nf(K.genommen)}</b></div>
+    <div class="zrow"><span>+ Zusatzurlaub</span><b>${nf(K.plus)}</b></div>
+    <div class="zrow"><span><b>= Resturlaub am Monatsende</b></span><b>${tg(K.ende)}</b></div>`;
 }
 $("carryF").addEventListener("change", e => {
   const i = e.target.closest("[data-c]"); if (!i) return;
@@ -400,10 +425,10 @@ function fillYear() {
     <p class="note" style="margin:0 0 6px">${yi.src ? "Leer lassen = automatisch aus Dezember " + (y - 1) + " in der App." : "Steht " + (y - 1) + " nicht in der App, hier die Werte aus deiner Excel oder Abrechnung eintragen."}</p>` +
     VJ.map(([k, l, i]) => `<div class="set"><div class="lt">${l}<small>${esc(i)}${yi.src && !isSet(inp[k]) ? " · automatisch" : ""}</small></div><input inputmode="decimal" data-y="${k}" value="${esc(inp[k] || "")}" placeholder="${nf(yi.auto[k])}"></div>`).join("") +
     `<p class="note">Ins nächste Jahr dürfen höchstens 40 Überstunden übertragen werden (§ 7 Abs. 4 AZV) – bitte selbst prüfen.</p></div>`;
-  h += `<div class="sec"><h3>Urlaub ${y}</h3>
-    <div class="zrow"><span>Urlaubsanspruch</span><b>${nf(Y.anspruch)}</b></div><div class="zrow"><span>+ Resturlaub aus ${y - 1}</span><b>${nf(yi.rest)}</b></div>
-    <div class="zrow"><span>+ Zusatzurlaub Nachtdienst</span><b>${nf(Y.zu.t28)}</b></div><div class="zrow"><span>− genommen (Art „Urlaub“)</span><b>${nf(Y.urlaub)}</b></div>
-    <div class="zrow"><span><b>= Resturlaub</b></span><b>${nf(Y.rest)} Tage</b></div></div>`;
+  h += `<div class="sec"><h3>Urlaub ${y}</h3>` + urlaubLines(Y, y).map(([l, v, b]) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`).join("") +
+    `<p class="note">Stand mitten im Jahr eintragen: Monat öffnen → Karte „Überträge“ → „ändern ›“ → „Resturlaub am Monatsanfang“.</p>
+    <div class="mrow hd" style="margin-top:6px"><span>Monat</span><span>Anfang</span><span>− Urlaub</span><span>+ Zusatz</span><span>Ende</span></div>` +
+    Y.konto.map((k, i) => `<button class="mrow" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}${k.man ? " ✎" : ""}</span><span>${nf(k.start)}</span><span>${k.genommen ? nf(k.genommen) : "–"}</span><span>${k.plus ? nf(k.plus) : "–"}</span><span>${nf(k.ende)}</span></button>`).join("") + `</div>`;
   h += `<div class="sec"><h3>Zusatzurlaub § 12 EUrlV</h3>
     <div class="zrow"><span>½ Tage aus Abs. 1 (Wechseldienst)</span><b>${nf(Y.zu.halb)}</b></div>
     <div class="zrow"><span>Tage aus Abs. 1</span><b>${nf(Y.zu.t25)}</b></div>
@@ -550,8 +575,10 @@ function makePdf(y, m) {
     ["Wechseldienst erfüllt", S.ok ? "ja" : "nein", 1], ["Zusatzurlaub (½ Tag)", S.zuHalb ? "½ Tag" : "kein"]]);
   y0 = Math.max(e1, e2, e3) + 14;
   const tm = S.termin;
-  const f1b = block(bx(0), y0, bw, "Abwesenheit (Tage)", [["Urlaub", String(S.urlaub)], ["Krank", String(S.krank)], ["DA / F", S.da + " / " + S.f],
-    ["Resturlaub (Stand Monatsende)", nf(yr.rest), 1]]);
+  const K = yr.konto[m - 1];
+  const f1b = block(bx(0), y0, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f],
+    ["Resturlaub Monatsanfang" + (K.man ? " (eingetr.)" : ""), nf(K.start)], ["- Urlaub genommen", nf(K.genommen)], ["+ Zusatzurlaub", nf(K.plus)],
+    ["= Resturlaub Monatsende", nf(K.ende), 1]]);
   const f2b = block(bx(1), y0, bw, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
     ["Nachtstd. (Zulage)", nn(carry.nvor) + "  >  " + nn(S.nUeb)], ["Zusatzurlaub (Std.)", nn(carry.zuvor) + "  >  " + nn(S.zuUeb)]]);
   const f3b = block(bx(2), y0, bw, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
@@ -611,6 +638,19 @@ function makePdf(y, m) {
   return {blob: doc.output("blob"), name: fn, doc};
 }
 
+// Urlaubsrechnung als Zeilen (für Jahr-Blatt und Jahres-PDF)
+function urlaubLines(Y, y) {
+  const zuH = Y.konto.reduce((a, k) => a + k.zuHand, 0);
+  if (!Y.letzterEintrag) {
+    const L = [["Urlaubsanspruch", nf(Y.anspruch)], ["+ Resturlaub aus " + (y - 1), nf(Y.yi.rest)], ["+ Zusatzurlaub Nachtdienst", nf(Y.zu.t28)]];
+    if (zuH) L.push(["+ Zusatzurlaub von Hand", nf(zuH)]);
+    return L.concat([["− genommen (Art „Urlaub“)", nf(Y.urlaub)], ["= Resturlaub", tg(Y.rest), 1]]);
+  }
+  const k0 = Y.letzterEintrag - 1, ab = Y.konto.slice(k0);
+  return [["Stand eingetragen am 1. " + MONATE_ANZ[k0], nf(Y.konto[k0].start)], ["− genommen ab " + MONATE_ANZ[k0], nf(ab.reduce((a, k) => a + k.genommen, 0))],
+    ["+ Zusatzurlaub ab " + MONATE_ANZ[k0], nf(ab.reduce((a, k) => a + k.plus, 0))], ["= Resturlaub", tg(Y.rest), 1]];
+}
+
 // ---------- Jahres-PDF (wie Blatt „Jahresübersicht“ / „Ausdruck A4“)
 function makeYearPdf(y) {
   const Y = calcYear(y);
@@ -660,7 +700,7 @@ function makeYearPdf(y) {
   const box = (i, title, lines) => { const bx = M + i * (bwid + 10); txt(title, bx, by, 8.5, true, DARK);
     lines.forEach(([l, v, b], j) => { txt(l, bx, by - 14 - j * 12, 7, !!b, [0, 0, 0], "left", bwid - 60); txt(A(v), bx + bwid, by - 14 - j * 12, 7, true, [0, 0, 0], "right", 58); }); };
   box(0, "Überträge aus dem Vorjahr", [["Überstunden", fmtS(Y.yi.ue)], ["Nachtstd.-Übertrag (Zulage)", f1(Y.yi.nvor)], ["Zusatzurlaub Ü Abs. 1 (Std.)", f1(Y.yi.zu1)], ["Zusatzurlaub Ü Abs. 2 (Std.)", f1(Y.yi.zu2)], ["Resturlaub (Tage)", nf(Y.yi.rest)]]);
-  box(1, "Urlaub " + y, [["Urlaubsanspruch", nf(Y.anspruch)], ["+ Resturlaub Vorjahr", nf(Y.yi.rest)], ["+ Zusatzurlaub Nachtdienst", nf(Y.zu.t28)], ["- genommen", nf(Y.urlaub)], ["= Resturlaub", nf(Y.rest), 1]]);
+  box(1, "Urlaub " + y, urlaubLines(Y, y).map(([l, v, b]) => [l.replace("−", "-").replace(/„|“/g, '"'), v, b]));
   box(2, "Zusatzurlaub § 12 EUrlV", [["Tage aus Abs. 1 (Wechseldienst)", nf(Y.zu.t25)], ["Nachtstd. für Abs. 2 (inkl. Vorjahr)", f1(Y.zu.t26)], ["Tage aus Abs. 2 (inkl. Abs. 4)", nf(Y.zu.t27)], ["Zusatzurlaub gesamt (Tage)", nf(Y.zu.t28), 1], ["Übertrag Abs. 2 ins Folgejahr", f1(Y.zu.t29)]]);
   box(3, "Termine " + y, Y.tm.map(t => [t.n + " (Soll " + nf(t.soll) + ")", t.done + (t.offen ? " · " + t.offen + " offen" : " erledigt")]));
   const n = new Date();
