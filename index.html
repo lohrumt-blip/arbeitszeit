@@ -21,7 +21,7 @@
    LAYOUT: Kopf mit Monatswahl, Konto-Karte, Liste; Tag öffnet als Blatt von unten. */
 :root{color-scheme:light dark;
 --bg:light-dark(#EEF1F6,#0B1220);--card:light-dark(#FFFFFF,#141E33);--ink:light-dark(#152238,#E8EDF6);--mute:light-dark(#5D6A80,#9AA7BD);
---line:light-dark(#DCE2EC,#26324A);--navy:#1F3864;--navy2:light-dark(#2F5597,#7FA6E8);--acc:#E8833A;--accbg:light-dark(#FCE4D2,#4A2C17);
+--line:light-dark(#DCE2EC,#26324A);--hl:light-dark(#EEF2F8,#22314F);--yel:light-dark(#FFF7C2,#4A4318);--ok:light-dark(#1E7A3C,#5CCB7E);--bad:light-dark(#B3261E,#FF8A80);--navy:#1F3864;--navy2:light-dark(#2F5597,#7FA6E8);--acc:#E8833A;--accbg:light-dark(#FCE4D2,#4A2C17);
 --sa:light-dark(#DCEAF7,#1A2E48);--sab:#9BC2E6;--so:light-dark(#E3F0D8,#1C3322);--sob:#A9D08E;--ft:light-dark(#FBE2D2,#45281A);--ftb:#F4B084;
 --good:light-dark(#1E7A3C,#7DD69A);--bad:light-dark(#B3261E,#FF8A80);--chip:light-dark(#EEF2F8,#1D2943);--chipOn:#1F3864;--input:light-dark(#F6F8FB,#0F182A)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -102,8 +102,9 @@ button{cursor:pointer}
 .sh{display:flex;align-items:center;gap:6px;padding:12px 12px 10px;border-bottom:1px solid var(--line);background:var(--card);border-radius:20px 20px 0 0}
 .sh h2{flex:1;margin:0;font-size:19px;text-align:center;line-height:1.15}
 .sh h2 small{display:block;font-size:13px;font-weight:600;color:var(--mute)}
-.sb{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
+.sb{overflow-y:auto;overflow-x:hidden;overscroll-behavior-x:none;-webkit-overflow-scrolling:touch;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
 .sec{background:var(--card);border-radius:16px;padding:12px;margin-bottom:12px}
+.sec{min-width:0;max-width:100%;overflow:hidden}.hs{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;max-width:100%}
 .sec h3{margin:0 0 8px;font-size:15px;color:var(--mute);font-weight:600}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -299,8 +300,8 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261210p"></script>
-<script src="jspdf.umd.min.js?v=20261210p"></script>
-<script src="app.js?v=20261210p"></script>
+<script src="calc.js?v=20261210q"></script>
+<script src="jspdf.umd.min.js?v=20261210q"></script>
+<script src="app.js?v=20261210q"></script>
 </body>
 </html>

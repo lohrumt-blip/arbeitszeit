@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.16";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Monatsabrechnung + Besoldung";
+const APP_VERSION = "Version 1.17";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Tabellen im Dunkelmodus, kein Seiten-Wackeln";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -274,34 +274,35 @@ function gesamtAbr(A) {
 }
 function gesamtHtml(A) {
   const G = gesamtAbr(A); if (!G) return "";
-  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
-  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
-  const sec = l => `<tr><td colspan="3" style="padding:8px 5px 4px;font-weight:700;color:#2f5597;border-bottom:2px solid #2f5597">${l}</td></tr>`;
-  const B = "font-weight:700;", kz = k => k === "frei" ? `<span style="color:#1e7a3c">frei</span>` : `<span style="color:#b3261e">pflichtig</span>`;
+  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid var(--line);${o}">${v}</td>`;
+  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid var(--line);${o}">${v}</td>`;
+  const sec = l => `<tr><td colspan="3" style="padding:8px 5px 4px;font-weight:700;color:var(--navy2);border-bottom:2px solid var(--navy2)">${l}</td></tr>`;
+  const B = "font-weight:700;", kz = k => k === "frei" ? `<span style="color:var(--ok)">frei</span>` : `<span style="color:var(--bad)">pflichtig</span>`;
   const row = (l, k, v, o = "") => `<tr>${tl(esc(l), o)}${td(k ? kz(k) : "", "text-align:center;" + o)}${td(de(v), B + o)}</tr>`;
-  let h = `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12.5px;width:100%;min-width:320px">` + sec("Bezügebestandteile");
+  let h = `<div class="hs"><table style="border-collapse:collapse;font-size:12.5px;width:100%">` + sec("Bezügebestandteile");
   h += G.B.zeilen.map(r => row(r.l, r.kz, r.betrag)).join("") + sec("Zulagen dieses Monats") + (A.zeilen.length ? A.zeilen.map(r => row(r.l, r.kz, r.betrag)).join("") : row("keine", "", 0));
-  h += sec("Bruttosummen") + row("Gesamtbrutto", "", G.brutto, "background:#eef2f8;") + row("Steuerbrutto", "", G.pfl);
+  h += sec("Bruttosummen") + row("Gesamtbrutto", "", G.brutto, "background:var(--hl);") + row("Steuerbrutto", "", G.pfl);
   h += sec("Gesetzliche Abzüge") + row("Lohnsteuer", "", -G.lst) + row("Kirchensteuer", "", -G.kist) + row("Solidaritätszuschlag", "", -G.soli);
-  h += sec("Netto") + row("Gesetzliches Netto", "", G.netto, "background:#eef2f8;") + (G.sonst ? row("Sonstige Abzüge (⚙︎)", "", -G.sonst) : "") + row("Auszahlung", "", G.aus, "background:#1f3864;color:#fff;") + `</table></div>`;
+  h += sec("Netto") + row("Gesetzliches Netto", "", G.netto, "background:var(--hl);") + (G.sonst ? row("Sonstige Abzüge (⚙︎)", "", -G.sonst) : "") + row("Auszahlung", "", G.aus, "background:#1f3864;color:#fff;") + `</table></div>`;
   h += `<p class="note">Gehalt allein netto: ${de(G.gehaltNetto)} € · durch die Zulagen mehr: ${de(A.netto)} €. Die Zulagen zahlt die Bezügestelle meist 1–2 Monate später als Nachberechnung. Die private Krankenversicherung zahlst du selbst, sie ist hier nicht abgezogen. Im Dezember kann die Lohnsteuer durch den Jahresausgleich etwas niedriger sein.</p>`;
   return h;
 }
 function abrechnungHtml(A) {
-  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
-  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
-  const th = (v, o = "") => `<th style="padding:4px 5px;font-weight:700;background:#1f3864;color:#fff;text-align:right;${o}">${v}</th>`;
-  const sec = l => `<tr><td colspan="5" style="padding:8px 5px 4px;font-weight:700;color:#2f5597;border-bottom:2px solid #2f5597">${l}</td></tr>`;
-  const B = "font-weight:700;", kz = k => k === "frei" ? `<span style="color:#1e7a3c">frei</span>` : `<span style="color:#b3261e">pflichtig</span>`;
-  const sum = (l, v, o = "") => `<tr>${tl(l, B + o)}<td colspan="3" style="border-bottom:1px solid #e3e7ee;${o}"></td>${td(de(v) + " €", B + o)}</tr>`;
-  let h = `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12.5px;width:100%;min-width:340px">
-  <tr>${th("Zulage", "text-align:left")}${th("Steuer", "text-align:center")}${th("Anzahl")}${th("Satz €")}${th("Betrag €")}</tr>` + sec("Zeitbezüge und Zulagen");
-  h += A.zeilen.length ? A.zeilen.map(r => `<tr>${tl(esc(r.l))}${td(kz(r.kz), "text-align:center")}${td(de(r.anz) + " " + r.einh, "white-space:nowrap")}${td(de(r.satz))}${td(de(r.betrag), B)}</tr>`).join("")
-    : `<tr>${tl("keine Zulagen in diesem Monat", "color:#64748b")}<td colspan="4" style="border-bottom:1px solid #e3e7ee"></td></tr>`;
-  h += sec("Bruttosummen") + sum("Gesamtbrutto (Zulagen)", A.brutto, "background:#eef2f8;") + sum("davon steuerfrei", A.frei) + sum("Steuerbrutto (steuerpflichtig)", A.pfl);
+  const td = (v, o = "") => `<td style="padding:5px 4px;text-align:right;border-bottom:1px solid var(--line);vertical-align:top;${o}">${v}</td>`;
+  const tl = (v, o = "") => `<td style="padding:5px 4px;text-align:left;border-bottom:1px solid var(--line);${o}">${v}</td>`;
+  const th = (v, o = "") => `<th style="padding:5px 4px;font-weight:700;background:#1f3864;color:#fff;text-align:right;${o}">${v}</th>`;
+  const sec = l => `<tr><td colspan="3" style="padding:10px 4px 4px;font-weight:700;color:var(--navy2);border-bottom:2px solid var(--navy2)">${l}</td></tr>`;
+  const B = "font-weight:700;", kz = k => k === "frei" ? `<span style="color:var(--ok)">frei</span>` : `<span style="color:var(--bad)">pflichtig</span>`;
+  const sum = (l, v, o = "") => `<tr>${tl(l, B + o)}<td style="border-bottom:1px solid var(--line);${o}"></td>${td(de(v) + " €", B + "white-space:nowrap;" + o)}</tr>`;
+  let h = `<table style="border-collapse:collapse;font-size:14px;width:100%;table-layout:fixed">
+  <colgroup><col><col style="width:68px"><col style="width:92px"></colgroup>
+  <tr>${th("Zulage", "text-align:left")}${th("Steuer", "text-align:center")}${th("Betrag €")}</tr>` + sec("Zeitbezüge und Zulagen");
+  h += A.zeilen.length ? A.zeilen.map(r => `<tr>${tl(esc(r.l) + `<div style="font-size:12px;color:var(--mute)">${de(r.anz)} ${r.einh} × ${de(r.satz)} €</div>`)}${td(kz(r.kz), "text-align:center")}${td(de(r.betrag), B)}</tr>`).join("")
+    : `<tr>${tl("keine Zulagen in diesem Monat", "color:var(--mute)")}<td colspan="2" style="border-bottom:1px solid var(--line)"></td></tr>`;
+  h += sec("Bruttosummen") + sum("Gesamtbrutto (Zulagen)", A.brutto, "background:var(--hl);") + sum("davon steuerfrei", A.frei) + sum("Steuerbrutto (steuerpflichtig)", A.pfl);
   h += sec("Gesetzliche Abzüge" + (A.Q.genau ? "" : " (Schätzung)")) + sum("Lohnsteuer" + (A.Q.genau ? "" : " (" + nf(A.Q.lst) + " % vom Steuerbrutto)"), -A.lst) +
     sum("Kirchensteuer" + (A.Q.genau ? "" : " (" + nf(A.Q.kist) + " % der Lohnsteuer)"), -A.kist) + sum("Solidaritätszuschlag" + (A.Q.genau ? "" : " (" + nf(A.Q.soli) + " %)"), -A.soli) + sum("Abzüge gesamt", -A.abz);
-  h += sec("Auszahlung") + sum("Zulagen netto", A.netto, "background:#1f3864;color:#fff;") + `</table></div>`;
+  h += sec("Auszahlung") + sum("Zulagen netto", A.netto, "background:#1f3864;color:#fff;") + `</table>`;
   h += `<p class="note">Steuerfrei: DuZ Sonntag/Feiertag/Nacht (§ 3b EStG) und Tagegeld. Steuerpflichtig: DuZ Samstag${A.Q.dwzFrei ? "" : " und Zulage wechselnde Zeiten (BFH VI R 20/16)"}. ${esc(stText(A.Q))}. Ändern unter ⚙︎ „Steuer auf Zulagen“. Keine Sozialversicherung (Beamte). Verbindlich ist die Bezügemitteilung.${A.duzUnter ? " DuZ nicht über der Mindeststundenzahl, darum 0 €." : ""}</p>`;
   return h;
 }
@@ -1130,19 +1131,19 @@ function zuHerkunft(y) {
 }
 function zuHerkunftHtml(y) {
   const H = zuHerkunft(y), d2 = v => de(v), d1 = v => (Math.abs(v) < 1e-9 ? 0 : v).toLocaleString("de-DE", {minimumFractionDigits: 1, maximumFractionDigits: 1});
-  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
-  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid #e3e7ee;white-space:nowrap;${o}">${v}</td>`;
+  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid var(--line);${o}">${v}</td>`;
+  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;${o}">${v}</td>`;
   const th = (v, o = "") => `<th style="padding:4px 5px;font-weight:700;background:#1f3864;color:#fff;text-align:center;${o}">${v}</th>`;
-  const B = "font-weight:700;", Y = "background:#fff7c2;";
+  const B = "font-weight:700;", Y = "background:var(--yel);";
   let h = `<p class="note" style="margin-top:0">Aufbau wie die Liste der Dienststelle. Paare erfüllt („ja“): Nachtstunden zählen für Abs. 1 (je ${nf(H.need1)} Std. ½ Tag). „nein“: sie gehen in Abs. 2 (je ${nf(H.n2)} Std. 1 Tag). ✎ = Stand von Hand (Überträge-Karte des Monats). Seitlich wischen.</p>
-  <div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table style="border-collapse:collapse;font-size:12px;min-width:720px;width:100%">
+  <div class="hs"><table style="border-collapse:collapse;font-size:12px;min-width:720px;width:100%">
   <tr>${th(y, "text-align:left")}${th("4 Schicht-<br>paare")}${th("Nacht-<br>dienststd.")}${th("§ 12 Abs. 1:<br>Ü Vormonat", "background:#2e5597")}${th("NStd.<br>gesamt", "background:#2e5597")}${th("ZUrl", "background:#2e5597")}${th("Übertrag<br>Abs. 1", "background:#2e5597")}${th("§ 12 Abs. 2:<br>Ü Vormonat")}${th("NStd.<br>gesamt")}${th("ZUrl")}${th("Übertrag<br>Abs. 2")}${th("ZUrl<br>gesamt")}</tr>
   <tr>${tl("Übertrag Vorjahr", B)}${td("")}${td("")}${td(d2(H.vj1), Y)}${td("")}${td("")}${td("max. " + nf(num(setting("set_zumax")) || 70))}${td(d2(H.vj2), Y)}${td("")}${td("")}${td("max. " + nf(num(setting("set_zumax2")) || 100))}${td("")}</tr>`;
-  h += H.ms.map(r => (r.hand ? `<tr style="background:#fff7c2">${tl("Stand von Hand", B)}${td("")}${td("")}${td("")}${td("")}${td(d1(r.st.H / 2), B)}${td("")}${td("")}${td("")}${td(d1(r.st.T2), B)}${td("")}${td(d1(r.st.H / 2 + r.st.T2), B)}</tr>` : "") + `<tr>${tl(MONATE_ANZ[r.m - 1] + (r.hand ? " ✎" : ""), B)}${td(r.w ? "ja" : "nein", "text-align:center")}${td(d2(r.nacht))}${td(d2(r.vor))}${td(d2(r.verf))}${td(d1(r.halb / 2), r.halb ? B : "")}${td(d2(r.ueb))}` +
+  h += H.ms.map(r => (r.hand ? `<tr style="background:var(--yel)">${tl("Stand von Hand", B)}${td("")}${td("")}${td("")}${td("")}${td(d1(r.st.H / 2), B)}${td("")}${td("")}${td("")}${td(d1(r.st.T2), B)}${td("")}${td(d1(r.st.H / 2 + r.st.T2), B)}</tr>` : "") + `<tr>${tl(MONATE_ANZ[r.m - 1] + (r.hand ? " ✎" : ""), B)}${td(r.w ? "ja" : "nein", "text-align:center")}${td(d2(r.nacht))}${td(d2(r.vor))}${td(d2(r.verf))}${td(d1(r.halb / 2), r.halb ? B : "")}${td(d2(r.ueb))}` +
     `${td(d2(r.p2vor))}${td(d2(r.p2ges))}${td(d1(r.neu2), r.neu2 ? B : "")}${td(d2(r.p2))}${td(d1(r.zurl), B)}</tr>`).join("");
-  const lc = (l, n, o = "") => `<td colspan="${n}" style="padding:4px 5px;text-align:left;border-bottom:1px solid #e3e7ee;font-weight:700;${o}">${l}</td>`;
+  const lc = (l, n, o = "") => `<td colspan="${n}" style="padding:4px 5px;text-align:left;border-bottom:1px solid var(--line);font-weight:700;${o}">${l}</td>`;
   const row = (l, v, o = "") => `<tr>${lc(l, 11, o)}${td(v, B + o)}</tr>`;
-  h += `<tr>${lc("Übertrag Nachtstunden auf Folgejahr", 6)}${td(d2(H.ue1), B)}<td colspan="3" style="border-bottom:1px solid #e3e7ee"></td>${td(d2(H.ue2), B)}${td("")}</tr></table></div>`;
+  h += `<tr>${lc("Übertrag Nachtstunden auf Folgejahr", 6)}${td(d2(H.ue1), B)}<td colspan="3" style="border-bottom:1px solid var(--line)"></td>${td(d2(H.ue2), B)}${td("")}</tr></table></div>`;
   const zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
   h += `<div style="margin-top:10px"></div>` + zr("Zusatzurlaub (Summe Spalte „ZUrl gesamt“)", d1(H.roh)) +
     zr("Korrektur halbe Tage (nur ganze Tage)", d1(H.korr)) +
