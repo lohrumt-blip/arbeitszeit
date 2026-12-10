@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_STAND = "10.12.2026 · Urlaubskonto getrennt, Kopfangaben";
+const APP_STAND = "10.12.2026 · PDFs im Querformat";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -685,8 +685,8 @@ function makePdf(y, m) {
   const {S, out, sty, carry} = calcMonth(y, m);
   const md = monthData(y, m), yr = calcYear(y, 0, m);
   const {jsPDF} = window.jspdf;
-  const doc = new jsPDF({orientation: "portrait", unit: "pt", format: "a4"});
-  const W = 595.28, H = 841.89, M = 30, IW = W - 2 * M;
+  const doc = new jsPDF({orientation: "landscape", unit: "pt", format: "a4"});
+  const W = 841.89, H = 595.28, M = 24, IW = W - 2 * M;
   const NAVY = [31, 56, 100], MID = [47, 85, 151], INK = [21, 34, 56], GREY = [100, 110, 125], LINE = [210, 216, 226], PALE = [238, 242, 248], WHITE = [255, 255, 255];
   const ORANGE = [232, 131, 58], GREEN = [30, 122, 60], RED = [179, 38, 30];
   const ROW = {sa: [220, 234, 247], so: [227, 240, 216], ft: [251, 226, 210]};
@@ -703,79 +703,78 @@ function makePdf(y, m) {
   doc.setProperties({title: "Arbeitszeit " + MONATE_ANZ[m - 1] + " " + y + (name ? " – " + name : ""), author: name || ""});
 
   // Kopf
-  box(0, 0, W, 78, NAVY);
-  t("ARBEITSZEITNACHWEIS", M, 26, {s: 8.5, b: true, c: [175, 195, 230]});
-  t(MONATE_ANZ[m - 1] + " " + y, M, 54, {s: 24, b: true, c: WHITE});
-  if (persLine()) t(persLine(), M, 70, {s: 7.5, c: [205, 218, 240], w: 300});
-  if (name) t(name, W - M, 34, {s: 13, b: true, c: WHITE, a: "right", w: 250});
-  t("Regelzeit " + A(setting("set_regel")) + " Std./Tag  ·  " + setting("set_bl"), W - M, name ? 52 : 40, {s: 8.5, c: [205, 218, 240], a: "right"});
-  t(S.tage + " Tage  ·  " + Object.keys(md.days).filter(k => hasData({days: {x: md.days[k]}})).length + " Tage mit Eintrag", W - M, name ? 65 : 53, {s: 8, c: [175, 195, 230], a: "right"});
+  box(0, 0, W, 56, NAVY);
+  t("ARBEITSZEITNACHWEIS", M, 18, {s: 8, b: true, c: [175, 195, 230]});
+  t(MONATE_ANZ[m - 1] + " " + y, M, 43, {s: 21, b: true, c: WHITE});
+  if (persLine()) t(persLine(), M + 200, 43, {s: 8, c: [205, 218, 240], w: 330});
+  if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
+  t("Regelzeit " + A(setting("set_regel")) + " Std./Tag  ·  " + setting("set_bl") + "  ·  " + S.tage + " Tage, " + Object.keys(md.days).filter(k => hasData({days: {x: md.days[k]}})).length + " mit Eintrag", W - M, name ? 42 : 34, {s: 8, c: [205, 218, 240], a: "right", w: 300});
 
   // Große Kennzahlen
-  let y0 = 96;
+  let y0 = 66;
   const tiles = [["Überstunden gesamt", sg(S.ueber) + " Std.", S.ueber > S.set.warn ? ORANGE : NAVY, WHITE],
     ["Mehr-/Minderstunden Monat", sg(S.saldo) + " Std.", PALE, S.saldo < -0.004 ? RED : S.saldo > 0.004 ? GREEN : INK],
     ["Nachtstunden 20–6 Uhr", nn(S.nacht) + " Std.", PALE, INK],
     ["Zulagen + Tagegeld", eu(S.gesamt), PALE, INK]];
   const tw = (IW - 3 * 8) / 4;
   tiles.forEach(([l, v, bg, fg], i) => {
-    const x = M + i * (tw + 8); box(x, y0, tw, 52, bg, 6);
+    const x = M + i * (tw + 8); box(x, y0, tw, 40, bg, 6);
     const dark = bg !== PALE;
-    t(l, x + 10, y0 + 16, {s: 7.5, b: true, c: dark ? [215, 225, 245] : GREY, w: tw - 20});
-    t(v, x + 10, y0 + 40, {s: 17, b: true, c: dark ? WHITE : fg, w: tw - 20});
+    t(l, x + 10, y0 + 13, {s: 7.5, b: true, c: dark ? [215, 225, 245] : GREY, w: tw - 20});
+    t(v, x + 10, y0 + 32, {s: 15, b: true, c: dark ? WHITE : fg, w: tw - 20});
   });
 
   // Gegliederte Blöcke (je Block: Titel + Zeilen „Bezeichnung … Wert“)
   const block = (x, y, w, title, rows) => {
-    t(title, x, y, {s: 9, b: true, c: MID});
-    doc.setDrawColor(...MID); doc.setLineWidth(0.8); doc.line(x, y + 4, x + w, y + 4);
+    t(title, x, y, {s: 8.5, b: true, c: MID});
+    doc.setDrawColor(...MID); doc.setLineWidth(0.7); doc.line(x, y + 3, x + w, y + 3);
     rows.forEach(([l, v, bold], i) => {
-      const yy = y + 17 + i * 13.5;
-      if (bold) { box(x, yy - 9.5, w, 13, PALE); }
-      t(l, x + 2, yy, {s: 8, b: !!bold, w: w - 70});
-      t(A(v), x + w - 2, yy, {s: 8.5, b: true, a: "right", w: 68});
+      const yy = y + 13.5 + i * 10.6;
+      if (bold) { box(x, yy - 7.8, w, 10.4, PALE); }
+      t(l, x + 2, yy, {s: 7.2, b: !!bold, w: w - 76});
+      t(A(v), x + w - 2, yy, {s: 7.5, b: true, a: "right", w: 74});
     });
-    return y + 17 + rows.length * 13.5;
+    return y + 13.5 + rows.length * 10.6;
   };
-  const bw = (IW - 2 * 16) / 3, bx = i => M + i * (bw + 16);
-  y0 = 172;
+  const SB = 238, TW = IW - SB - 14, sx = M + TW + 14, bw = SB, bx = () => sx;
+  const yTop = 118; let ys0 = yTop;
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
-  const e1 = block(bx(0), y0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
+  const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
     ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]]);
-  const e2 = block(bx(1), y0, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
+  const e2 = ys0 = block(bx(1), ys0 + 9, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
     ["Tagegeld (" + tgTxt + ")", nn(S.tg)], ["Gesamtbetrag Monat", eu(S.gesamt), 1]]);
-  const e3 = block(bx(2), y0, bw, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
+  const e3 = ys0 = block(bx(2), ys0 + 9, bw, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
     ["Dienstpaare (7–17 Std.)", S.paare + " von " + S.set.paare], ["Dienste Sa/So/Feiertag", String(S.we)],
     ["Wechseldienst erfüllt", S.ok ? "ja" : "nein", 1], ["Zusatzurlaub (½ Tag)", S.zuHalb ? "½ Tag" : "kein"]]);
-  y0 = Math.max(e1, e2, e3) + 14;
+
   const tm = S.termin;
   const K = yr.konto[m - 1];
-  const f1b = block(bx(0), y0, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f],
+  const f1b = ys0 = block(bx(0), ys0 + 9, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f],
     ["Zusatzurlaub " + nf(K.zuStart + K.plus) + " - " + nf(K.ausZu) + " genommen" + (K.manZu ? " (eingetr.)" : ""), nf(K.zuEnde)],
     ["Erholungsurlaub " + nf(K.erStart) + " - " + nf(K.ausEr) + " genommen" + (K.manEr ? " (eingetr.)" : ""), nf(K.erEnde)],
     ["= Resturlaub Monatsende", nf(K.ende), 1]]);
-  const f2b = block(bx(1), y0, bw, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
+  const f2b = ys0 = block(bx(1), ys0 + 9, bw, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
     ["Nachtstd. (Zulage)", nn(carry.nvor) + "  >  " + nn(S.nUeb)], ["Zusatzurlaub (Std.)", nn(carry.zuvor) + "  >  " + nn(S.zuUeb)]]);
-  const f3b = block(bx(2), y0, bw, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
+  const f3b = ys0 = block(bx(2), ys0 + 9, bw, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
     ["Schießen", tm["Schießen"] + " (Jahr " + yr.tm[1].done + "/" + nf(yr.tm[1].soll) + ")"], ["Schießtest", tm["Schießtest"] + " (Jahr " + yr.tm[2].done + "/" + nf(yr.tm[2].soll) + ")"],
     ["Einsatztraining", tm["Einsatztraining"] + " (Jahr " + yr.tm[3].done + "/" + nf(yr.tm[3].soll) + ")"]]);
-  y0 = Math.max(f1b, f2b, f3b) + 16;
+  y0 = yTop;
 
   // Tagesaufstellung
   t("Tagesaufstellung", M, y0, {s: 9, b: true, c: MID});
-  t("Sa blau · So grün · Feiertag orange", W - M, y0, {s: 7, c: GREY, a: "right"});
+  t("Sa blau · So grün · Feiertag orange", M + TW, y0, {s: 7, c: GREY, a: "right"});
   y0 += 6;
   const cols = [["Datum", 50, "l"], ["Art", 58, "l"], ["Dienst 1", 56, "c"], ["Dienst 2", 56, "c"], ["Pause", 28, "r"], ["Netto", 32, "r"], ["Soll", 28, "r"],
     ["Saldo", 34, "r"], ["Nacht", 30, "r"], ["DuZ €", 34, "r"], ["Tagegeld", 38, "r"], ["Termin / Feiertag / Bemerkung", 0, "l"]];
-  cols[cols.length - 1][1] = IW - cols.reduce((a, c) => a + c[1], 0);
-  const rh = Math.min(13.2, (H - 64 - y0 - 16 - 2 * 14) / (S.tage + 1));
-  box(M, y0, IW, 15, NAVY);
+  cols[cols.length - 1][1] = TW - cols.reduce((a, c) => a + c[1], 0);
+  const rh = Math.min(13.2, (H - 58 - y0 - 15 - 15) / S.tage);
+  box(M, y0, TW, 15, NAVY);
   let x = M; cols.forEach(([l, w, al]) => { t(l, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + 10.5, {s: 7, b: true, c: WHITE, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
   y0 += 15;
   const WT2 = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
   for (let d = 1; d <= S.tage; d++) {
     const p = "r" + d + "_", e = md.days[d] || {}, st = sty[d], yy = y0 + (d - 1) * rh;
-    if (ROW[st]) box(M, yy, IW, rh, ROW[st]); else if (d % 2 === 0) box(M, yy, IW, rh, [250, 251, 253]);
+    if (ROW[st]) box(M, yy, TW, rh, ROW[st]); else if (d % 2 === 0) box(M, yy, TW, rh, [250, 251, 253]);
     const hasT = (e.b1 && e.e1) || (e.b2 && e.e2), dt = new Date(y, m - 1, d);
     const art = e.art ? artName(e.art) : hasT ? "Dienst" : "";
     const noteTxt = [e.termin === "Einsatztraining" ? "ETR" : e.termin, out[p + "feiertag"], dayMan(e) ? "Netto/Ist von Hand" : "", e.plus && num(e.plus) ? "Korrektur " + (num(e.plus) > 0 ? "+" : "") + String(e.plus).replace(".", ",") + " Std." : "", e.bem].filter(Boolean).join(" · ");
@@ -786,29 +785,29 @@ function makePdf(y, m) {
     cols.forEach(([l, w, al], i) => {
       const v = vals[i];
       const c = i === 7 && sal ? (sal[0] === "-" ? RED : GREEN) : i === 0 && st !== "wt" ? INK : INK;
-      t(v, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, yy + rh - 3.6, {s: 7.5, b: i === 0 && st !== "wt" || i === 2 || i === 3, c, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5});
+      t(v, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, yy + rh - 3.2, {s: Math.min(7.5, rh * 0.62), b: i === 0 && st !== "wt" || i === 2 || i === 3, c, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5});
       x += w;
     });
-    doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(M, yy + rh, M + IW, yy + rh);
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(M, yy + rh, M + TW, yy + rh);
   }
   // Summenzeile
   const ys = y0 + S.tage * rh;
-  box(M, ys, IW, 15, PALE);
+  box(M, ys, TW, 15, PALE);
   const sumV = ["Summe", "", "", "", "", "", nn(S.soll), sg(S.saldo), nn(S.nacht), nn(S.duz), nn(S.tg), ""];
   let nsum = 0; for (let d = 1; d <= S.tage; d++) { const v = out["r" + d + "_netto"]; if (v) nsum += num(v); }
   sumV[5] = nn(nsum);
   x = M; cols.forEach(([l, w, al], i) => { t(sumV[i], al === "r" ? x + w - 3 : x + 3, ys + 10.5, {s: 7.5, b: true, a: al === "r" ? "right" : "left", w: w - 5}); x += w; });
-  doc.setDrawColor(...NAVY); doc.setLineWidth(0.8); doc.line(M, ys, M + IW, ys);
+  doc.setDrawColor(...NAVY); doc.setLineWidth(0.8); doc.line(M, ys, M + TW, ys);
   t("Netto = Dienstzeit minus Pause. Ist enthält zusätzlich Urlaub/Krank (Soll gutgeschrieben), DA/F (Regelzeit abgezogen) und +/- Korrekturen. DuZ erst ab mehr als " + A(setting("set_duzmin")) + " Std. im Monat.",
-    M, ys + 26, {s: 6.5, c: GREY, w: IW});
+    M, ys + 25, {s: 6.3, c: GREY, w: TW});
 
   // Unterschrift + Fußzeile
-  const yf = H - 40;
+  const yf = H - 30, hw = (SB - 12) / 2;
   doc.setDrawColor(...GREY); doc.setLineWidth(0.5);
-  doc.line(M, yf - 12, M + 170, yf - 12); doc.line(W - M - 170, yf - 12, W - M, yf - 12);
-  t("Datum, Unterschrift", M, yf - 3, {s: 7, c: GREY}); t("Gesehen / Vorgesetzte(r)", W - M - 170, yf - 3, {s: 7, c: GREY});
+  doc.line(sx, yf - 10, sx + hw, yf - 10); doc.line(sx + hw + 12, yf - 10, sx + SB, yf - 10);
+  t("Datum, Unterschrift", sx, yf - 2, {s: 6.5, c: GREY}); t("Gesehen / Vorgesetzte(r)", sx + hw + 12, yf - 2, {s: 6.5, c: GREY});
   const n = new Date();
-  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App · Angaben ohne Gewähr", W / 2, H - 16, {s: 6.5, c: GREY, a: "center"});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App · Angaben ohne Gewähr", W / 2, H - 8, {s: 6, c: GREY, a: "center"});
   const fn = "Arbeitszeit " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
@@ -1029,8 +1028,8 @@ $("zNext").onclick = () => { if (++zM > 12) { zM = 1; zY++; } fillZul(); };
 function makeZulPdf(y, m) {
   const Z = zulData(y, m), D = Z.dwz, set = Z.set;
   const {jsPDF} = window.jspdf;
-  const doc = new jsPDF({orientation: "portrait", unit: "pt", format: "a4"});
-  const W = 595.28, M = 30, IW = W - 2 * M;
+  const doc = new jsPDF({orientation: "landscape", unit: "pt", format: "a4"});
+  const W = 841.89, H = 595.28, M = 24, IW = W - 2 * M;
   const NAVY = [31, 56, 100], INK = [21, 34, 56], GREY = [100, 110, 125], PALE = [238, 242, 248], WHITE = [255, 255, 255], LINE = [210, 216, 226];
   const box = (x, y, w, h, c, r) => { doc.setFillColor(...c); r ? doc.roundedRect(x, y, w, h, r, r, "F") : doc.rect(x, y, w, h, "F"); };
   const A = s => String(s == null ? "" : s).replace(/−/g, "-").replace(/✔/g, "ja").replace(/✘/g, "nein");
@@ -1039,42 +1038,42 @@ function makeZulPdf(y, m) {
     doc.setTextColor(...(o.c || INK)); doc.text(s, x, y, {align: o.a || "left"}); };
   const name = setting("name");
   doc.setProperties({title: "Zulagen " + MONATE_ANZ[m - 1] + " " + y + (name ? " – " + name : "")});
-  box(0, 0, W, 70, NAVY);
-  t("ZULAGEN UND EXTRAZAHLUNGEN", M, 24, {s: 8.5, b: true, c: [175, 195, 230]});
-  t(MONATE_ANZ[m - 1] + " " + y, M, 50, {s: 22, b: true, c: WHITE});
-  if (name) t(name, W - M, 34, {s: 12, b: true, c: WHITE, a: "right", w: 250});
-  if (persLine()) t(persLine(), W - M, 50, {s: 7.5, c: [205, 218, 240], a: "right", w: 300});
-  let y0 = 86; const tw = (IW - 24) / 4;
+  box(0, 0, W, 56, NAVY);
+  t("ZULAGEN UND EXTRAZAHLUNGEN", M, 18, {s: 8, b: true, c: [175, 195, 230]});
+  t(MONATE_ANZ[m - 1] + " " + y, M, 43, {s: 21, b: true, c: WHITE});
+  if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
+  if (persLine()) t(persLine(), W - M, 42, {s: 8, c: [205, 218, 240], a: "right", w: 360});
+  let y0 = 66; const tw = (IW - 24) / 4;
   [["DuZ", de(Z.duz.betrag) + " €"], ["Zulage wechs. Zeiten", de(D.summe) + " €"], ["Tagegeld", de(Z.tg.betrag) + " €"], ["Gesamt", de(Z.gesamt) + " €"]].forEach(([l, v], i) => {
-    const x = M + i * (tw + 8), hl = i === 3; box(x, y0, tw, 44, hl ? NAVY : PALE, 6);
-    t(l, x + 9, y0 + 15, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(v, x + 9, y0 + 34, {s: 14, b: true, c: hl ? WHITE : INK, w: tw - 18}); });
-  y0 += 60;
-  const block = (x, y, w, title, rows) => { t(title, x, y, {s: 9.5, b: true, c: NAVY}); doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(x, y + 4, x + w, y + 4);
-    rows.forEach(([l, v, b], i) => { const yy = y + 17 + i * 12.5; t(l, x, yy, {s: 8, b: !!b, w: w - 95}); t(v, x + w, yy, {s: 8, b: true, a: "right", w: 90}); }); return y + 17 + rows.length * 12.5; };
-  const bw = (IW - 20) / 2;
+    const x = M + i * (tw + 8), hl = i === 3; box(x, y0, tw, 38, hl ? NAVY : PALE, 6);
+    t(l, x + 9, y0 + 13, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(v, x + 9, y0 + 30, {s: 14, b: true, c: hl ? WHITE : INK, w: tw - 18}); });
+  y0 += 52;
+  const block = (x, y, w, title, rows, vw = 62) => { t(title, x, y, {s: 9.5, b: true, c: NAVY}); doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(x, y + 4, x + w, y + 4);
+    rows.forEach(([l, v, b], i) => { const yy = y + 15 + i * 11; t(l, x, yy, {s: 7.5, b: !!b, w: w - vw - 4}); t(v, x + w, yy, {s: 7.5, b: true, a: "right", w: vw}); }); return y + 15 + rows.length * 11; };
+  const bw = (IW - 3 * 16) / 4, bxx = i => M + i * (bw + 16);
   const e1 = block(M, y0, bw, "Zulage für Dienst zu wechselnden Zeiten", [
     ["Dienstpaare (" + nf(set.wzMin) + "-" + nf(set.wzMax) + " Std.)", D.paare + " von " + nf(D.paareSoll)], ["Nachtstunden 20-6 (mind. " + nf(D.nachtMin) + ")", de(D.nacht)],
     ["Voraussetzung erfüllt", D.ok ? "ja" : "nein", 1], ["+ Übertrag aus " + (m === 1 ? "Vorjahr" : MONATE_ANZ[m - 2]), de(D.vor)], ["= Nachtstunden zum Bezahlen", de(D.basis)],
     [de(D.bezahlt) + " Std. x " + de(set.dwzSatz) + " € Grundbetrag", de(D.grund) + " €"], [de(D.n06) + " Std. 0-6 Uhr x " + de(set.dwzErh) + " € Erhöhung", de(D.erh) + " €"],
     [D.we + " Dienste Sa/So/Feiertag (ab 3)", de(D.zus) + " €"], ["= Zulage wechselnde Zeiten", de(D.summe) + " €", 1], ["Übertrag Nachtstd. in den Folgemonat", de(D.ueb)]]);
-  const e2 = block(M + bw + 20, y0, bw, "DuZ und Tagegeld", [
+  const e2 = block(bxx(1), y0, bw, "DuZ und Tagegeld", [
     [de(Z.duz.sf) + " Std. Sonn-/Feiertag x " + de(set.sf) + " €", de(Z.duz.sf * set.sf) + " €"], [de(Z.duz.sa) + " Std. Samstag x " + de(set.sa) + " €", de(Z.duz.sa * set.sa) + " €"],
     [de(Z.duz.nd) + " Std. Nacht x " + de(set.nacht) + " €", de(Z.duz.nd * set.nacht) + " €"], ["= DuZ (" + de(Z.duz.std) + " Std.)" + (Z.duz.aus && Z.duz.roh > 0 ? " - unter Mindeststunden" : ""), de(Z.duz.betrag) + " €", 1],
     ["", ""], [Z.tg.tage + " Tage Tagegeld x " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1], ["", ""], ["Zulagen gesamt", de(Z.gesamt) + " €", 1]]);
-  y0 = Math.max(e1, e2) + 10;
   const U = Z.zu;
-  const z1 = block(M, y0, bw, "Zusatzurlaub § 12 EUrlV - dieser Monat", [
+  const z1 = block(bxx(2), y0, bw, "Zusatzurlaub § 12 EUrlV - " + MONATE_ANZ[m - 1], [
     ["Dienstpaare (Wechseldienst)", U.paare + " von " + nf(U.paareSoll)], ["Nachtstd. " + de(U.nacht) + " + Übertrag Abs. 1 " + de(U.vor), de(U.basis) + " Std."],
     ["Zusatzurlaub (Abs. 1, ab " + nf(U.need) + " Std.)", U.halb ? "1/2 Tag" : "kein", 1], ["Übertrag Abs. 1 / Nachtstd. Abs. 2", de(U.ueb) + " / " + de(U.abs2)]]);
-  const z2 = block(M + bw + 20, y0, bw, "Zusatzurlaub im Jahr " + y, [
+  const z2 = block(bxx(2), z1 + 8, bw, "Zusatzurlaub im Jahr " + y, [
     ["Bis " + MONATE_ANZ[m - 1] + ": Abs. 1 " + nf(U.t1Bis) + " T., Abs. 2-Std. " + de(U.n2Bis), nf(U.tageBis) + " Tage", 1],
     ["nehmbar ab", "1.1." + (y + 1)], ["Ganzes Jahr (höchstens 6 + Abs. 5)", nf(U.jahr) + " Tage", 1]]);
-  y0 = Math.max(z1, z2) + 14;
+  const s3 = block(bxx(3), y0, bw, "Sätze und Grundbeträge", Z.saetze.map(([l, v]) => [l, v]), 92);
+  y0 = Math.max(e1, e2, z2, s3) + 14;
   // Tage
   t("Tage im Einzelnen", M, y0, {s: 9.5, b: true, c: NAVY}); y0 += 8;
-  const cols = [["Datum", 50, "l"], ["Art", 52, "l"], ["Dienstzeit", 92, "l"], ["Nacht 20-6", 42, "r"], ["0-6 Uhr", 36, "r"], ["DuZ So/Ft", 42, "r"], ["DuZ Sa", 36, "r"], ["DuZ Nacht", 42, "r"], ["DuZ €", 40, "r"], ["Tagegeld €", 44, "r"], ["Sa/So/Ft", 0, "c"]];
+  const cols = [["Datum", 70, "l"], ["Art", 90, "l"], ["Dienstzeit", 130, "l"], ["Nacht 20-6", 62, "r"], ["0-6 Uhr", 56, "r"], ["DuZ So/Ft", 64, "r"], ["DuZ Sa", 56, "r"], ["DuZ Nacht", 64, "r"], ["DuZ €", 62, "r"], ["Tagegeld €", 66, "r"], ["Sa/So/Ft", 0, "c"]];
   cols[cols.length - 1][1] = IW - cols.reduce((a, c) => a + c[1], 0);
-  const rh = Math.min(14, (812 - y0 - 150) / Math.max(1, Z.tage.length + 2));
+  const rh = Math.min(14, (H - 34 - y0 - 15) / Math.max(1, Z.tage.length + 1));
   box(M, y0, IW, 15, NAVY); let x = M;
   cols.forEach(([l, w, al]) => { t(l, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + 10.5, {s: 7, b: true, c: WHITE, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
   y0 += 15;
@@ -1084,17 +1083,12 @@ function makeZulPdf(y, m) {
   rows.push(["Summe", "", "", de(sum("nacht")), de(sum("n06")), de(sum("sf")), de(sum("sa")), de(sum("nd")), de(sum("duz")), de(sum("tg")), String(Z.tage.filter(d => d.we).length)]);
   if (!Z.tage.length) { t("In diesem Monat keine Tage mit Zulagen.", M + 3, y0 + 11, {s: 8, c: GREY}); y0 += 16; }
   rows.forEach((r, i) => { const last = i === rows.length - 1; if (last || i % 2) box(M, y0, IW, rh, last ? PALE : [248, 249, 252]);
-    x = M; cols.forEach(([l, w, al], j) => { t(r[j], al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + rh - 3.8, {s: 7.5, b: last || j === 0, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
+    x = M; cols.forEach(([l, w, al], j) => { t(r[j], al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + rh - 3.4, {s: Math.min(7.5, rh * 0.62), b: last || j === 0, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
     y0 += rh; });
   if (Z.duz.aus && Z.duz.roh > 0) { t("DuZ wird erst ab mehr als " + nf(set.duzMin) + " Std. im Monat gezahlt - darum 0 €, obwohl einzelne Tage Beträge zeigen.", M, y0 + 12, {s: 7, c: GREY}); y0 += 12; }
-  // Sätze
-  y0 += 18; t("Sätze und Grundbeträge (aus den Einstellungen)", M, y0, {s: 9.5, b: true, c: NAVY}); y0 += 6;
-  const half = Math.ceil(Z.saetze.length / 2);
-  Z.saetze.forEach(([l, v], i) => { const c = i < half ? 0 : 1, yy = y0 + 12 + (i % half) * 11.5, xx = M + c * (bw + 20);
-    t(l, xx, yy, {s: 7.5, c: GREY, w: bw - 125}); t(v, xx + bw, yy, {s: 7.5, b: true, a: "right", w: 120}); });
   const n = new Date();
-  t("Rechtsgrundlagen: DuZ nach Landes-/Bundes-EZulV, Zulage wechs. Zeiten §§ 17a, 17b EZulV, Zusatzurlaub § 12 EUrlV. Angaben ohne Gewähr.", M, 818, {s: 6.5, c: GREY});
-  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, 828, {s: 6.5, c: GREY, a: "right"});
+  t("Rechtsgrundlagen: DuZ nach Landes-/Bundes-EZulV, Zulage wechs. Zeiten §§ 17a, 17b EZulV, Zusatzurlaub § 12 EUrlV. Angaben ohne Gewähr.", M, H - 10, {s: 6.3, c: GREY});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, H - 10, {s: 6.3, c: GREY, a: "right"});
   const fn = "Zulagen " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
