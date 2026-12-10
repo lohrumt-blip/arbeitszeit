@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_STAND = "10.12.2026 · Zulagen-Blatt";
+const APP_STAND = "10.12.2026 · Zusatzurlaub aufgeschlüsselt";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -151,7 +151,7 @@ function yearIn(y, depth) {
   let auto = {ue: 0, nvor: 0, zu1: 0, zu2: 0, rest: 0}, src = false;
   if ((depth || 0) < 2000 && yearHasData(y - 1)) {
     const p = calcMonth(y - 1, 12, depth).S, yr = calcYear(y - 1, depth);
-    auto = {ue: p.ueber, nvor: p.nUeb, zu1: p.zuUeb, zu2: yr.zu.t29, rest: yr.rest};
+    auto = {ue: p.ueber, nvor: p.nUeb, zu1: yr.zu.up ? 0 : p.zuUeb, zu2: yr.zu.t29, rest: yr.rest}; // § 12 Abs. 4: angerechnete Abs.-1-Stunden sind verbraucht
     src = true;
   }
   const pick = n => isSet(Y[n]) ? num(Y[n]) : auto[n];
@@ -210,7 +210,7 @@ function calcYear(y, depth, bis) {
     n06: sum(S => S.n06), duz: sum(S => S.duz), tg: sum(S => S.tg), tgTage: sum(S => S.tgTage), dwz: sum(S => S.dwz), gesamt: sum(S => S.gesamt),
     krank: sum(S => S.krank), da: sum(S => S.da), f: sum(S => S.f), pause: sum(S => S.pauseAnr), erfuellt: ms.filter(x => x.S.ok).length,
     urlaub, anspruch: g("set_urlaub"), rest: stand, konto, letzterEintrag,
-    zu: {halb, t25, ag, t26, t27, t28, t29, af}, tm, tmOffen: tm.reduce((a, x) => a + x.offen, 0)};
+    zu: {halb, t25, ag, t26, t27, t28, t29, af, up}, tm, tmOffen: tm.reduce((a, x) => a + x.offen, 0)};
   memo.set(k, r); return r;
 }
 function tg(x) { return nf(x) + (Math.abs(x) === 1 ? " Tag" : " Tage"); }
@@ -572,6 +572,7 @@ function fillYear() {
     <div class="zrow"><span>Übertrag Abs. 1 ins Folgejahr (Std.)</span><b>${de(Y.zu.af)}</b></div>
     <div class="zrow"><span>Übertrag Abs. 2 ins Folgejahr (Std.)</span><b>${de(Y.zu.t29)}</b></div>
     <p class="note">Schätzung zur Kontrolle. Verbindlich ist die Personalstelle.</p></div>`;
+  h += `<div class="sec"><h3>Wodurch die Zusatzurlaubstage ${y} entstehen</h3>${zuHerkunftHtml(y)}</div>`;
   h += `<div class="sec"><h3>Termine ${y}</h3>${Y.tm.map(t => `<div style="padding:6px 0"><div class="zrow" style="border:0;padding:0"><span>${t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n}</span><b>${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen + " offen" : " ✔"}</b></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div><div class="note" style="margin-top:4px">${t.daten.length ? "am " + esc(t.daten.join(", ")) : "noch kein Datum"}</div></div>`).join("")}
     <p class="note">Gezählt wird das Feld „Termin“ an den Tagen.</p></div>`;
   h += `<div class="sec"><h3>Monate (antippen zum Öffnen)</h3><div class="mrow hd"><span>Monat</span><span>Saldo</span><span>Überst.</span><span>Ü Nacht</span><span>Zulagen €</span></div>` +
@@ -835,7 +836,10 @@ function makeYearPdf(y) {
     lines.forEach(([l, v, b], j) => { txt(l, bx, by - 14 - j * 12, 7, !!b, [0, 0, 0], "left", v ? bwid - 60 : bwid); txt(A(v), bx + bwid, by - 14 - j * 12, 7, true, [0, 0, 0], "right", 58); }); };
   box(0, "Überträge aus dem Vorjahr", [["Überstunden", fmtS(Y.yi.ue)], ["Nachtstd.-Übertrag (Zulage)", f1(Y.yi.nvor)], ["Zusatzurlaub Ü Abs. 1 (Std.)", f1(Y.yi.zu1)], ["Zusatzurlaub Ü Abs. 2 (Std.)", f1(Y.yi.zu2)], ["Resturlaub (Tage)", nf(Y.yi.rest)]]);
   box(1, "Urlaub " + y, urlaubLines(Y, y).map(([l, v, b]) => [l.replace("−", "-").replace(/„|“/g, '"'), v, b]));
-  box(2, "Zusatzurlaub § 12 EUrlV", [["Tage aus Abs. 1 (Wechseldienst)", nf(Y.zu.t25)], ["Nachtstd. für Abs. 2 (inkl. Vorjahr)", f1(Y.zu.t26)], ["Tage aus Abs. 2 (inkl. Abs. 4)", nf(Y.zu.t27)], ["Zusatzurlaub gesamt (Tage)", nf(Y.zu.t28), 1], ["Übertrag Abs. 2 ins Folgejahr", f1(Y.zu.t29)]]);
+  const ZH = zuHerkunft(y);
+  box(2, "Zusatzurlaub § 12 EUrlV", [["Abs. 1: " + nf(ZH.halb) + " halbe Tage (Wechseldienst)", nf(ZH.t1)], ["Abs. 2: " + f1(ZH.std2) + " Nachtstd. / " + nf(ZH.n2), nf(ZH.a2)], ["Abs. 4: Rest Abs. 1 (" + f1(ZH.af) + " Std.)", nf(ZH.a4)],
+    ["Höchstgrenze " + nf(ZH.maxT) + " Tage", ZH.kapp ? "-" + nf(ZH.kapp) : "0"], ["Abs. 5 (Alter)", nf(ZH.extra)], ["Zusatzurlaub gesamt (Tage)", nf(ZH.gesamt), 1], ["Übertrag Abs. 2 ins Folgejahr", f1(Y.zu.t29)],
+    ["Monate Abs. 1 / Abs. 2: " + ZH.ms.filter(r => r.halb).map(r => r.m).join(",") + " / " + ZH.ms.filter(r => !r.w && r.nacht).map(r => r.m).join(","), ""]]);
   box(3, "Termine " + y + " mit Datum", Y.tm.flatMap(t => {
     const l = [[t.n + " (Soll " + nf(t.soll) + ")", t.done + (t.offen ? " · " + t.offen + " offen" : " erledigt"), 1]];
     for (let i = 0; i < t.daten.length; i += 6) l.push(["   " + t.daten.slice(i, i + 6).join("  "), ""]);
@@ -875,7 +879,48 @@ function zulData(y, m) {
     ["Grundbetrag je Nachtstd. 20–6 Uhr", de(set.dwzSatz) + " € (höchstens " + de(set.dwzMax) + " €/Monat)"], ["Erhöhung je Std. 0–6 Uhr", de(set.dwzErh) + " €"],
     ["Zuschlag ab 3 Diensten Sa/So/Feiertag", de(set.dwzZus) + " €/Monat"], ["Voraussetzung Wechseldienst", nf(set.paare) + " Dienstpaare (" + nf(set.wzMin) + "–" + nf(set.wzMax) + " Std.) und " + nf(set.dwzNacht) + " Nachtstd."]];
   return {S, set, tage, saetze, dwz, duz: {sf: sum("sf"), sa: sum("sa"), nd: sum("nd"), std: duzStd, roh: duzRoh, aus: duzAus, betrag: S.duz},
-    tg: {tage: S.tgTage, satz: set.tgSatz, betrag: S.tg}, gesamt: S.gesamt, carry};
+    tg: {tage: S.tgTage, satz: set.tgSatz, betrag: S.tg}, gesamt: S.gesamt, carry, zu: zuData(y, m, S, set)};
+}
+// Herkunft der Zusatzurlaubstage eines Jahres: je Monat (Abs. 1 / Abs. 2) und Jahressumme (Abs. 4, Höchstgrenze, Abs. 5)
+function zuHerkunft(y) {
+  const Y = calcYear(y), g = n => { const v = num(setting(n)); return isNaN(v) ? num(DEFAULTS[n]) : v; };
+  const n2 = g("set_zunacht2"), maxT = g("set_zumaxtage"), extra = g("set_zuextra");
+  let cumH = 0, cum2 = Y.yi.zu2;
+  const ms = Y.ms.map((x, i) => {
+    const S = x.S, set = S.set, w = S.paare >= set.paare, vor = set.zuVor, verf = w ? vor + S.nacht : vor;
+    const t1vor = Math.floor(cumH / 2); cumH += S.zuHalb; const t1 = Math.floor(cumH / 2);
+    const a2 = w ? 0 : S.nacht, c2vor = cum2; cum2 += a2;
+    return {m: i + 1, w, paare: S.paare, nacht: S.nacht, vor, verf, halb: S.zuHalb, ueb: S.zuUeb, neu1: t1 - t1vor, t1,
+      a2, cum2, neu2: Math.floor(cum2 / n2) - Math.floor(c2vor / n2)};
+  });
+  const a2 = Math.floor(Y.zu.t26 / n2), a4 = Y.zu.t27 - a2, sumVor = Y.zu.t25 + Y.zu.t27, kapp = Math.max(0, sumVor - maxT);
+  return {ms, n2, maxT, extra, halb: Y.zu.halb, t1: Y.zu.t25, std2: Y.zu.t26, vj2: Y.yi.zu2, vj1: Y.yi.zu1, a2, af: Y.zu.af, a4, sumVor, kapp, gesamt: Y.zu.t28, need1: Y.ms[0].S.set.zuNacht};
+}
+function zuHerkunftHtml(y) {
+  const H = zuHerkunft(y), zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
+  let h = `<p class="note" style="margin-top:0">Jeder Monat: Sind die Dienstpaare erfüllt (✔), zählen die Nachtstunden für Abs. 1 (je ${nf(H.need1)} Std. ½ Tag). Sonst (✘) gehen sie in den Abs.-2-Topf (je ${nf(H.n2)} Std. 1 Tag).</p>`;
+  h += H.ms.map(r => {
+    const t = r.w
+      ? `✔ ${r.paare} Paare · ${de(r.nacht)} Nachtstd. + ${de(r.vor)} Ü = ${de(r.verf)} → ${r.halb ? "<b>½ Tag (Abs. 1)</b>" : "kein ½ Tag"}${r.neu1 ? " · <b>Tag " + r.t1 + " aus Abs. 1 komplett</b>" : ""} · Ü ${de(r.ueb)}`
+      : `✘ ${r.paare} Paare · ${de(r.nacht)} Nachtstd. → Abs.-2-Topf ${de(r.cum2)} Std.${r.neu2 ? " · <b>+" + r.neu2 + (r.neu2 > 1 ? " Tage" : " Tag") + " (Abs. 2)</b>" : ""}${r.vor ? " · Abs.-1-Ü bleibt " + de(r.vor) : ""}`;
+    return `<div class="zrow" style="display:block"><b>${MONATE_ANZ[r.m - 1]}</b><div class="note" style="margin:2px 0 0">${t}</div></div>`;
+  }).join("");
+  h += `<div style="margin-top:8px"></div>` +
+    zr("Abs. 1: " + nf(H.halb) + " halbe Tage (Wechseldienst)" + (H.halb % 2 ? ", nur ganze Tage" : ""), nf(H.t1) + " Tage") +
+    zr("Abs. 2: " + de(H.std2) + " Nachtstd." + (H.vj2 ? " (davon " + de(H.vj2) + " aus Vorjahr)" : "") + " ÷ " + nf(H.n2), nf(H.a2) + " Tage") +
+    zr("Abs. 4: Abs.-1-Rest " + de(H.af) + " Std. auf Abs. 2 angerechnet" + (H.a4 ? "" : " (ergibt keinen weiteren Tag)"), H.a4 ? "+" + nf(H.a4) + " Tag" : "0") +
+    zr("= zusammen", nf(H.sumVor) + " Tage") +
+    (H.kapp ? zr("Höchstgrenze " + nf(H.maxT) + " Tage (Abs. 1, 2, 4)", "−" + nf(H.kapp)) : "") +
+    zr("+ Abs. 5 (ab 50 / 60 Jahren, ⚙︎)", nf(H.extra)) + zr("= Zusatzurlaub " + y, nf(H.gesamt) + " Tage", 1);
+  return h;
+}
+// Zusatzurlaub § 12 EUrlV für einen Monat (wie Excel-Blatt „Zulagen“ ab Zeile 64)
+function zuData(y, m, S, set) {
+  const w = S.paare >= set.paare, Yb = calcYear(y, 0, m), Yd = calcYear(y), k = Yb.konto[m - 1];
+  return {w, paare: S.paare, paareSoll: set.paare, nacht: S.nacht, vor: set.zuVor, basis: w ? set.zuVor + S.nacht : set.zuVor, need: set.zuNacht,
+    halb: S.zuHalb, ueb: S.zuUeb, max1: set.zuMax, abs2: w ? 0 : S.nacht, halbBis: Yb.zu.halb, t1Bis: Yb.zu.t25, n2Bis: Yb.zu.t26,
+    tageBis: Yb.zu.t28, plus: k ? k.plus : 0, jahr: Yd.zu.t28,
+    vj1: Yd.zu.up ? 0 : Yd.ms[11].S.zuUeb, vj2: Yd.zu.t29};
 }
 let zY = 0, zM = 0;
 function fillZul() {
@@ -902,6 +947,20 @@ function fillZul() {
     zr("= DuZ (" + de(Z.duz.std) + " Std.)", de(Z.duz.betrag) + " €", 1) +
     (Z.duz.aus && Z.duz.roh > 0 ? `<p class="note">Nicht mehr als ${nf(set.duzMin)} DuZ-Stunden im Monat, darum 0 €.</p>` : "") + `</div>`;
   h += `<div class="sec"><h3>Tagegeld</h3>` + zr(Z.tg.tage + " Tage × " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1) + `</div>`;
+  const U = Z.zu;
+  h += `<div class="sec"><h3>Zusatzurlaub § 12 EUrlV</h3>` +
+    zr("Abs. 1: Dienstpaare (Wechseldienst)", U.paare + " von " + nf(U.paareSoll) + (U.w ? " ✔" : " ✘")) +
+    zr("Nachtstunden 20–6 Uhr dieser Monat", de(U.nacht)) + zr("+ Übertrag Abs. 1 aus " + (zM === 1 ? "Vorjahr" : MONATE_ANZ[zM - 2]), de(U.vor)) +
+    zr("= Nachtstunden für Abs. 1 (nötig " + nf(U.need) + ")", de(U.basis)) +
+    zr("Zusatzurlaub diesen Monat", U.halb ? "½ Tag" : "kein", 1) +
+    zr("Übertrag Abs. 1 in den Folgemonat (höchstens " + nf(U.max1) + ")", de(U.ueb)) +
+    zr("Abs. 2: Nachtstd. dieses Monats (ohne Wechseldienst)", de(U.abs2)) +
+    zr("½ Tage Abs. 1 bis " + MONATE_ANZ[zM - 1], nf(U.halbBis) + " (= " + nf(U.t1Bis) + " Tage)") +
+    zr("Nachtstd. für Abs. 2 bis " + MONATE_ANZ[zM - 1] + " (inkl. Vorjahr)", de(U.n2Bis)) +
+    zr("Zusatzurlaub bis " + MONATE_ANZ[zM - 1] + " (Tage)", nf(U.tageBis), 1) +
+    zr("davon diesen Monat ins Urlaubskonto", nf(U.plus)) + zr("Zusatzurlaub ganzes Jahr " + zY + " (Tage)", nf(U.jahr), 1) +
+    `<p class="note">Nur ganze Tage, zusammen höchstens ${nf(num(setting("set_zumaxtage")) || 6)} im Jahr (§ 12 Abs. 4). Schätzung zur Kontrolle, verbindlich ist die Personalstelle.</p></div>`;
+  h += `<div class="sec"><h3>Wodurch die Zusatzurlaubstage ${zY} entstehen</h3>${zuHerkunftHtml(zY)}</div>`;
   h += `<div class="sec"><h3>Tage im Einzelnen</h3>` + (Z.tage.length ? Z.tage.map(x => {
     const p = [];
     if (x.nacht) p.push("Nacht " + de(x.nacht) + " Std." + (x.n06 ? " (0–6: " + de(x.n06) + ")" : ""));
@@ -951,7 +1010,15 @@ function makeZulPdf(y, m) {
     [de(Z.duz.sf) + " Std. Sonn-/Feiertag x " + de(set.sf) + " €", de(Z.duz.sf * set.sf) + " €"], [de(Z.duz.sa) + " Std. Samstag x " + de(set.sa) + " €", de(Z.duz.sa * set.sa) + " €"],
     [de(Z.duz.nd) + " Std. Nacht x " + de(set.nacht) + " €", de(Z.duz.nd * set.nacht) + " €"], ["= DuZ (" + de(Z.duz.std) + " Std.)" + (Z.duz.aus && Z.duz.roh > 0 ? " - unter Mindeststunden" : ""), de(Z.duz.betrag) + " €", 1],
     ["", ""], [Z.tg.tage + " Tage Tagegeld x " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1], ["", ""], ["Zulagen gesamt", de(Z.gesamt) + " €", 1]]);
-  y0 = Math.max(e1, e2) + 14;
+  y0 = Math.max(e1, e2) + 10;
+  const U = Z.zu;
+  const z1 = block(M, y0, bw, "Zusatzurlaub § 12 EUrlV - dieser Monat", [
+    ["Dienstpaare (Wechseldienst)", U.paare + " von " + nf(U.paareSoll)], ["Nachtstd. " + de(U.nacht) + " + Übertrag Abs. 1 " + de(U.vor), de(U.basis) + " Std."],
+    ["Zusatzurlaub (Abs. 1, ab " + nf(U.need) + " Std.)", U.halb ? "1/2 Tag" : "kein", 1], ["Übertrag Abs. 1 / Nachtstd. Abs. 2", de(U.ueb) + " / " + de(U.abs2)]]);
+  const z2 = block(M + bw + 20, y0, bw, "Zusatzurlaub im Jahr " + y, [
+    ["Bis " + MONATE_ANZ[m - 1] + ": Abs. 1 " + nf(U.t1Bis) + " T., Abs. 2-Std. " + de(U.n2Bis), nf(U.tageBis) + " Tage", 1],
+    ["davon diesen Monat ins Urlaubskonto", nf(U.plus)], ["Ganzes Jahr (höchstens 6 + Abs. 5)", nf(U.jahr) + " Tage", 1]]);
+  y0 = Math.max(z1, z2) + 14;
   // Tage
   t("Tage im Einzelnen", M, y0, {s: 9.5, b: true, c: NAVY}); y0 += 8;
   const cols = [["Datum", 50, "l"], ["Art", 52, "l"], ["Dienstzeit", 92, "l"], ["Nacht 20-6", 42, "r"], ["0-6 Uhr", 36, "r"], ["DuZ So/Ft", 42, "r"], ["DuZ Sa", 36, "r"], ["DuZ Nacht", 42, "r"], ["DuZ €", 40, "r"], ["Tagegeld €", 44, "r"], ["Sa/So/Ft", 0, "c"]];
@@ -975,7 +1042,7 @@ function makeZulPdf(y, m) {
   Z.saetze.forEach(([l, v], i) => { const c = i < half ? 0 : 1, yy = y0 + 12 + (i % half) * 11.5, xx = M + c * (bw + 20);
     t(l, xx, yy, {s: 7.5, c: GREY, w: bw - 125}); t(v, xx + bw, yy, {s: 7.5, b: true, a: "right", w: 120}); });
   const n = new Date();
-  t("Rechtsgrundlagen: DuZ nach Landes-/Bundes-EZulV, Zulage für Dienst zu wechselnden Zeiten §§ 17a, 17b EZulV. Angaben ohne Gewähr.", M, 818, {s: 6.5, c: GREY});
+  t("Rechtsgrundlagen: DuZ nach Landes-/Bundes-EZulV, Zulage wechs. Zeiten §§ 17a, 17b EZulV, Zusatzurlaub § 12 EUrlV. Angaben ohne Gewähr.", M, 818, {s: 6.5, c: GREY});
   t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, 828, {s: 6.5, c: GREY, a: "right"});
   const fn = "Zulagen " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
