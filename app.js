@@ -7,14 +7,14 @@ const pad2 = n => (n < 10 ? "0" : "") + n;
 const mkey = (y, m) => y + "-" + pad2(m);
 const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["Freizeitausgleich","Freizeit­ausgleich"]];
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
-const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem"];
+const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
 Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0",
-  set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4"});
+  set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja"});
 try { const raw = localStorage.getItem(LS); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
 if (!state.years) state.years = {};
 const now = new Date();
@@ -33,6 +33,29 @@ function hasData(md) {
 }
 
 // ---------- Rechnen (über calc.js)
+// Netto/Ist von Hand (wie Excel Spalte V/W, Schalter Einstellungen C135): calc.js bleibt unverändert,
+// das Tagesergebnis wird danach überschrieben. Netto von Hand zählt bei Dienst/AD/B auch als Ist (+ Korrektur),
+// Ist von Hand ersetzt das Ist ganz. Tagegeld, Nacht und DuZ bleiben aus den Uhrzeiten.
+let curOV = null;
+const manVal = v => { if (v === undefined || v === null || String(v).trim() === "") return null; const n = num(v); return isNaN(n) ? null : n; };
+const manOn = () => setting("set_manni") === "Ja";
+const rechneTagOrig = window.rechneTag;
+window.rechneTag = function (d, inp, set) {
+  const r = rechneTagOrig(d, inp, set);
+  const o = curOV && curOV[d.getDate()];
+  if (!o) return r;
+  const art = inp.art || "Dienst";
+  let plus = num(inp.plus); if (isNaN(plus)) plus = 0;
+  if (o.n !== null) {
+    r.netto = o.n; r.hatZeit = true;
+    if (art === "Dienst" || art === "AD" || art === "B") r.ist = o.n + plus;
+    if (set.weRegel && frei(d, set) && art !== "DA" && art !== "F" && art !== "Freizeitausgleich") r.soll = Math.min(set.regel, o.n);
+  }
+  if (o.i !== null) r.ist = o.i;
+  r.saldo = r.ist - r.soll;
+  return r;
+};
+function dayMan(d) { if (!manOn() || !d) return null; const n = manVal(d.nman), i = manVal(d.iman); return n === null && i === null ? null : {n, i}; }
 const memo = new Map();
 function calcMonth(y, m, depth) {
   const k = mkey(y, m);
@@ -49,7 +72,8 @@ function calcMonth(y, m, depth) {
     INPUTS.forEach(f => vals["r" + t + "_" + f] = d[f] === undefined ? "" : String(d[f]));
   }
   const out = {}, sty = {};
-  const S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a);
+  curOV = {}; for (let t = 1; t <= 31; t++) { const o = dayMan(md.days[t]); if (o) curOV[t] = o; }
+  let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; }
   const r = {S, out, sty, carry};
   memo.set(k, r);
   return r;
@@ -225,6 +249,7 @@ function render() {
     if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
     if (out[p + "nacht"]) tags.push("Nacht " + out[p + "nacht"]);
     if (out[p + "tg"]) tags.push("Tagegeld");
+    if (dayMan(d)) tags.push("Netto/Ist von Hand");
     if (d.bem) tags.push("✎ " + esc(String(d.bem).slice(0, 30)));
     const sal = out[p + "saldo"];
     const isToday = today.getFullYear() === cur.y && today.getMonth() + 1 === cur.m && today.getDate() === t;
@@ -267,7 +292,10 @@ function fillDay(keepInputs) {
   if (!keepInputs) {
     ["b1", "e1", "b2", "e2"].forEach(f => $(f).value = d[f] || "");
     $("plus").value = d.plus || ""; $("bem").value = d.bem || "";
+    $("nman").value = d.nman || ""; $("iman").value = d.iman || "";
   }
+  $("manSec").hidden = !manOn();
+  const ov = dayMan(d);
   const zw = !!(d.b2 || d.e2) || !$("zweit").hidden && keepInputs;
   $("zweit").hidden = !zw; $("zweitBtn").hidden = zw;
   // Hinweise
@@ -285,7 +313,8 @@ function fillDay(keepInputs) {
   $("presets").innerHTML = pre.map(x => `<button data-p="${esc(x)}">${esc(x)}</button>`).join("");
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
-  $("dRes").innerHTML = [["Netto", out[p + "netto"] || "–"], ["Soll", out[p + "soll"] || "0"], ["Ist", out[p + "ist"] || "0"],
+  const mk = (v, on) => on ? v + " ✎" : v;
+  $("dRes").innerHTML = [["Netto", mk(out[p + "netto"] || "–", ov && ov.n !== null)], ["Soll", out[p + "soll"] || "0"], ["Ist", mk(out[p + "ist"] || "0", ov && (ov.i !== null || ov.n !== null))],
     ["Saldo", `<span class="${sal[0] === "+" ? "pos" : sal[0] === "-" ? "neg" : ""}">${esc(sal.replace("-", "−"))}</span>`],
     ["Nacht 20–6", out[p + "nacht"] || "–"], ["DuZ €", out[p + "duz"] || "–"], ["Tagegeld €", out[p + "tg"] || "–"], ["Pause", (d.pause && d.pause !== "0") ? d.pause + " Min." : "–"]]
     .map(([l, v]) => `<div><span class="lbl">${l}</span><b>${v.startsWith("<") ? v : esc(v)}</b></div>`).join("");
@@ -303,6 +332,7 @@ $("dBody").addEventListener("click", e => {
 $("plus").addEventListener("input", () => { const d = dayRec(true); d.plus = $("plus").value.trim(); touch(); fillDay(true); });
 function stepPlus(dx) { let v = num($("plus").value); if (isNaN(v)) v = 0; v = Math.round((v + dx) * 100) / 100; $("plus").value = v ? String(v).replace(".", ",") : ""; $("plus").dispatchEvent(new Event("input")); }
 $("plusMinus").onclick = () => stepPlus(-0.25); $("plusPlus").onclick = () => stepPlus(0.25);
+["nman", "iman"].forEach(f => $(f).addEventListener("input", () => { const d = dayRec(true); d[f] = $(f).value.trim(); touch(); fillDay(true); }));
 $("bem").addEventListener("input", () => { const d = dayRec(true); d.bem = $("bem").value; touch(); });
 $("zweitBtn").onclick = () => { $("zweit").hidden = false; $("zweitBtn").hidden = true; $("b2").focus(); };
 $("dPrev").onclick = () => { if (openDay > 1) { openDay--; fillDay(); $("dBody").scrollTop = 0; } };
@@ -377,7 +407,7 @@ const GROUPS = [
   ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
-  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"]]],
+  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
   ["Pausen und Zusatzurlaub", [["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Tage (z. B. Alter)", "§ 12 Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
@@ -603,7 +633,7 @@ function makePdf(y, m) {
     if (ROW[st]) box(M, yy, IW, rh, ROW[st]); else if (d % 2 === 0) box(M, yy, IW, rh, [250, 251, 253]);
     const hasT = (e.b1 && e.e1) || (e.b2 && e.e2), dt = new Date(y, m - 1, d);
     const art = e.art ? artName(e.art) : hasT ? "Dienst" : "";
-    const noteTxt = [e.termin === "Einsatztraining" ? "ETR" : e.termin, out[p + "feiertag"], e.plus && num(e.plus) ? "Korrektur " + (num(e.plus) > 0 ? "+" : "") + String(e.plus).replace(".", ",") + " Std." : "", e.bem].filter(Boolean).join(" · ");
+    const noteTxt = [e.termin === "Einsatztraining" ? "ETR" : e.termin, out[p + "feiertag"], dayMan(e) ? "Netto/Ist von Hand" : "", e.plus && num(e.plus) ? "Korrektur " + (num(e.plus) > 0 ? "+" : "") + String(e.plus).replace(".", ",") + " Std." : "", e.bem].filter(Boolean).join(" · ");
     const sal = out[p + "saldo"] || "";
     const vals = [WT2[dt.getDay()] + " " + pad2(d) + "." + pad2(m) + ".", art, e.b1 && e.e1 ? e.b1 + "–" + e.e1 : "", e.b2 && e.e2 ? e.b2 + "–" + e.e2 : "",
       e.pause && e.pause !== "0" ? e.pause : "", out[p + "netto"] || "", out[p + "soll"] || "", sal, out[p + "nacht"] || "", out[p + "duz"] || "", out[p + "tg"] || "", noteTxt];

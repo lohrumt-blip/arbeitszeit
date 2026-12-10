@@ -218,6 +218,14 @@ button{cursor:pointer}
         <h3>Ergebnis für diesen Tag</h3>
         <div class="res" id="dRes"></div>
       </div>
+      <div class="sec" id="manSec">
+        <h3>Netto und Ist von Hand</h3>
+        <div class="grid2">
+          <label class="fld" style="margin:0"><span>Netto (Std.)</span><input id="nman" inputmode="decimal" placeholder="automatisch"></label>
+          <label class="fld" style="margin:0"><span>Ist (Std.)</span><input id="iman" inputmode="decimal" placeholder="automatisch"></label>
+        </div>
+        <p class="note" style="margin:8px 0 0">Leer = wird aus den Zeiten berechnet. Netto zählt bei Dienst/AD/B auch als Ist. Ist ersetzt das Ist ganz. Ausschalten unter ⚙︎ Einstellungen.</p>
+      </div>
       <div class="sec">
         <label class="fld"><span>Stunden-Korrektur +/− (z. B. 1,5 oder −0,5)</span>
           <div class="step"><button id="plusMinus" aria-label="0,25 weniger">−</button><input id="plus" inputmode="decimal" placeholder="0"><button id="plusPlus" aria-label="0,25 mehr">+</button></div></label>
