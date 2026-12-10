@@ -9,12 +9,15 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_STAND = "10.12.2026 · PDFs im Querformat";
+const APP_VERSION = "Version 1.16";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Monatsabrechnung + Besoldung";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100",
+Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15",
+  set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
+  set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
 try { const raw = localStorage.getItem(LS); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
 if (!state.years) state.years = {};
@@ -111,16 +114,21 @@ window.rechneTag = function (d, inp, set) {
 function duzTeile(d, inp, set) {
   const sch = [];
   [[inp.b1, inp.e1], [inp.b2, inp.e2]].forEach(p => { const b = zeit(p[0]), e = zeit(p[1]); if (!isNaN(b) && !isNaN(e)) sch.push([b, e <= b ? e + 24 : e]); });
-  let sf = 0, sa = 0, nd = 0; const d2 = plusTage(d, 1);
+  let sf = 0, sa = 0, nd = 0, sfPfl = 0; const d2 = plusTage(d, 1);
   sch.forEach(([s, e]) => {
     [[d, 0], [d2, 24]].forEach(([dd, o]) => {
       const tt = typ(dd, set), X = sonder(dd);
-      if (tt === 3) sf += ov(s, e, o, o + 24); else if (X) sf += ov(s, e, o + set.sonderAb, o + 24);
+      if (tt === 3) sf += ov(s, e, o, o + 24); else if (X) {
+        sf += ov(s, e, o + set.sonderAb, o + 24);
+        // § 3b EStG: 24./31.12. erst ab 14 Uhr steuerfrei; Samstag vor Ostern/Pfingsten nur nachts (ab 20 Uhr) steuerfrei
+        const hs = dd.getMonth() === 11 && (dd.getDate() === 24 || dd.getDate() === 31);
+        sfPfl += ov(s, e, o + set.sonderAb, o + (hs ? Math.max(set.sonderAb, 14) : 20));
+      }
       if (tt === 2 && !X) sa += ov(s, e, o + set.saAb, o + 20);
       if (tt < 3) { nd += ov(s, e, o, o + 6); if (!X) nd += ov(s, e, o + 20, o + 24); }
     });
   });
-  return {sf, sa, nd, sch};
+  return {sf, sa, nd, sfPfl, sch};
 }
 const memo = new Map();
 function calcMonth(y, m, depth) {
@@ -141,9 +149,161 @@ function calcMonth(y, m, depth) {
   const det = {}; curDet = det;
   const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
   let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; }
+  S.st = steuerMonat(S, det);
+  out.sum_stfrei = de(S.st.frei); out.sum_stpfl = de(S.st.pfl); out.sum_stabz = de(S.st.abz); out.sum_netto = de(S.st.netto);
   const r = {S, out, sty, carry, ov: ovMap, det};
   memo.set(k, r);
   return r;
+}
+// Steuer-Schätzung (§ 3b EStG): DuZ für Sonntag/Feiertag/Nacht und Tagegeld steuerfrei; DuZ Samstag (und Sonntagssatz
+// am 24./31.12. 12–14 Uhr bzw. Samstag vor Ostern/Pfingsten bis 20 Uhr) und Zulage wechselnde Zeiten steuerpflichtig (BFH VI R 20/16).
+// Lohnsteuer genau: § 32a EStG (Tarif ab 2026) und Lohnsteuerabzug wie PAP 2026 für Beamte (keine Sozialversicherung,
+// Vorsorgepauschale = Beitrag private Kranken-/Pflegeversicherung). Mehrsteuer = Steuer(Gehalt + Zulagen) − Steuer(Gehalt).
+const STT = {gfb: 12348, z2: 17799, z3: 69878, z4: 277825, anp: 1230, sap: 36, eba: 4260, kfbV: 9756, kfbH: 4878, soliFg: 20350};
+function estTarif(x) { x = Math.floor(x); if (x <= STT.gfb) return 0;
+  if (x <= STT.z2) { const y = (x - STT.gfb) / 10000; return Math.floor((914.51 * y + 1400) * y); }
+  if (x <= STT.z3) { const z = (x - STT.z2) / 10000; return Math.floor((173.10 * z + 2397) * z + 1034.87); }
+  if (x <= STT.z4) return Math.floor(0.42 * x - 11135.63); return Math.floor(0.45 * x - 19470.38); }
+// Steuerklasse V/VI (§ 39b Abs. 2 Satz 7 EStG, PAP „MST5-6“; Grenzwerte 2026)
+const W1STKL5 = 14071, W2STKL5 = 34939, W3STKL5 = 222260;
+function up56(zx) { const d = (estTarif(zx * 1.25) - estTarif(zx * 0.75)) * 2, mist = Math.floor(zx * 0.14); return Math.max(d, mist); }
+function mst56(zzx) {
+  zzx = Math.floor(zzx);
+  if (zzx > W2STKL5) { let st = up56(W2STKL5);
+    if (zzx > W3STKL5) { st = Math.floor(st + (W3STKL5 - W2STKL5) * 0.42); return Math.floor(st + (zzx - W3STKL5) * 0.45); }
+    return Math.floor(st + (zzx - W2STKL5) * 0.42); }
+  let st = up56(zzx);
+  if (zzx > W1STKL5) { const vergl = st, hoch = Math.floor(up56(W1STKL5) + (zzx - W1STKL5) * 0.42); st = Math.min(hoch, vergl); }
+  return st;
+}
+function lstJahr(jl, P, mitKfb) {
+  const kl = P.kl; let abz = (kl === 6 ? 0 : STT.anp + STT.sap) + (kl === 6 ? 0 : Math.ceil(P.vsp * 12)); if (kl === 2) abz += STT.eba;
+  const kfb = mitKfb && kl <= 4 ? P.zkf * (kl === 4 ? STT.kfbH : STT.kfbV) : 0;
+  const zve = Math.max(0, jl - abz - kfb);
+  return kl === 3 ? 2 * estTarif(zve / 2) : kl >= 5 ? mst56(zve) : estTarif(zve);
+}
+function lstMonat(lohn, P) {
+  const j = Math.max(0, lohn - (P.fb || 0)) * 12, fk = P.kl === 4 && P.faktor > 0 && P.faktor < 1 ? P.faktor : 1, f = v => Math.floor(v * 100 / 12) / 100;
+  const bmg = Math.floor(lstJahr(j, P, true) * fk), fg = P.kl === 3 ? 2 * STT.soliFg : STT.soliFg;
+  return {lst: f(Math.floor(lstJahr(j, P, false) * fk)), kist: P.kist ? f(bmg * P.kistLand / 100) : 0, soli: f(bmg <= fg ? 0 : Math.min(bmg * 0.055, (bmg - fg) * 0.119))};
+}
+// PKV-Beitrag (Vorsorgepauschale) aus Steuerbrutto und Lohnsteuer der Bezügemitteilung zurückrechnen
+function pkvAusLst(lohn, lst, P) {
+  let lo = 0, hi = 3000; for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (lstMonat(lohn, Object.assign({}, P, {vsp: mid})).lst > lst) lo = mid; else hi = mid; }
+  return Math.round((lo + hi) / 2 * 100) / 100;
+}
+// Besoldung: alle Beträge trägt man selbst ein (⚙︎ Besoldung), je Zeile mit Ja/Nein – keine eingebaute Tabelle,
+// damit nach einer Besoldungsanpassung kein App-Update nötig ist.
+function besoldung() {
+  if (setting("set_bes") !== "Ja") return null;
+  const g = n => { const v = num(setting(n)); return isNaN(v) ? 0 : v; };
+  const z = [], add = (l, kz, v) => { v = Math.round(v * 100) / 100; if (Math.abs(v) > 0.004) z.push({l, kz, betrag: v}); };
+  const gr = String(setting("set_besgr") || "").trim();
+  add("Grundgehalt" + (gr ? " " + gr : ""), "pfl", g("set_gg"));
+  if (setting("set_amtz") === "Ja") add("Amtszulage", "pfl", g("set_az"));
+  if (setting("set_fzverh") === "Ja") add("Familienzuschlag verheiratet", "pfl", g("set_fz1"));
+  if (setting("set_fzk") === "Ja") add("Familienzuschlag Kinder", "pfl", g("set_fzkb"));
+  if (setting("set_polz") === "Ja") add("Polizeizulage", "pfl", g("set_pz"));
+  if (setting("set_vlj") === "Ja") add("Vermögenswirksame Leistungen (Arbeitgeber)", "pfl", g("set_vlag"));
+  add("Weitere steuerpflichtige Bezüge", "pfl", g("set_bpfl")); add("Weitere steuerfreie Bezüge", "frei", g("set_bfrei"));
+  const pfl = z.filter(x => x.kz === "pfl").reduce((a, x) => a + x.betrag, 0), frei = z.filter(x => x.kz === "frei").reduce((a, x) => a + x.betrag, 0);
+  return {zeilen: z, pfl, frei, brutto: pfl + frei, sonst: g("set_sonstabz"), gr};
+}
+function stSaetze() {
+  const g = n => { const v = num(setting(n)); return isNaN(v) ? num(DEFAULTS[n]) : v; };
+  const kl = ["I", "II", "III", "IV", "V", "VI"].indexOf(setting("set_stkl")) + 1;
+  const Q = {lst: g("set_lst"), kist: setting("set_kist") === "Ja" ? g("set_kistsatz") : 0, soli: g("set_soli"), dwzFrei: setting("set_dwzfrei") === "Ja", genau: false};
+  const B = besoldung(), lohnIn = B ? B.pfl : num(setting("set_stbrutto"));
+  Q.bes = B;
+  Q.fehlt = setting("set_stmodus") === "Genau" ? (kl < 1 ? "Steuerklasse fehlt" : !(lohnIn > 0) ? "Für die genaue Rechnung fehlt dein Steuerbrutto (oder Besoldung) unter ⚙︎" : "") : "";
+  if (setting("set_stmodus") === "Genau" && kl >= 1 && kl <= 6 && lohnIn > 0) {
+    const P = {kl, zkf: g("set_kfb") || 0, kist: setting("set_kist") === "Ja", kistLand: g("set_kistland"), vsp: 0, faktor: g("set_faktor") || 0, fb: g("set_stfb") || 0};
+    const lohn = lohnIn, pk = num(setting("set_pkv")), ref = num(setting("set_lstref"));
+    P.vsp = !isNaN(pk) ? pk : (!isNaN(ref) && lohn > 0 ? pkvAusLst(lohn, ref, P) : 0);
+    const b = lstMonat(lohn, P), d = lstMonat(lohn + 100, P);
+    Object.assign(Q, {genau: true, P, lohn, basis: b, pkvAuto: isNaN(pk), lst: d.lst - b.lst, kist: b.lst ? 0 : 0, gl: (d.lst - b.lst), gk: (d.kist - b.kist), gs: (d.soli - b.soli)});
+  }
+  return Q;
+}
+function stAbzug(pfl, Q) {
+  if (Q.genau) { const a = Q.basis, b = lstMonat(Q.lohn + pfl, Q.P); return {lst: b.lst - a.lst, kist: b.kist - a.kist, soli: b.soli - a.soli}; }
+  const lst = pfl * Q.lst / 100; return {lst, kist: lst * Q.kist / 100, soli: lst * Q.soli / 100};
+}
+function steuerMonat(S, det) {
+  const Q = stSaetze(), set = S.set;
+  let saH = 0, sfP = 0; Object.keys(det).forEach(t => { saH += det[t].sa || 0; sfP += det[t].sfPfl || 0; });
+  const duzPfl = S.duz > 0 ? saH * set.sa + sfP * set.sf : 0, dwzPfl = Q.dwzFrei ? 0 : S.dwz;
+  const pfl = duzPfl + dwzPfl, frei = S.gesamt - pfl, a = stAbzug(pfl, Q), abz = a.lst + a.kist + a.soli;
+  return {brutto: S.gesamt, frei, pfl, duzPfl, dwzPfl, duzFrei: S.duz - duzPfl, tg: S.tg, lst: a.lst, kist: a.kist, soli: a.soli, abz, netto: S.gesamt - abz, Q};
+}
+// Text für Erläuterungen: wie die Abzüge gerechnet werden
+function stText(Q, kurz) {
+  if (Q.genau) return "Genau nach Lohnsteuer-Formel, Tarif 2026 (Steuerklasse " + ["I", "II", "III", "IV", "V", "VI"][Q.P.kl - 1] + ", " + nf(Q.P.zkf) + " Kinderfreibeträge, Steuerbrutto Gehalt " + de(Q.lohn) + " €" + (Q.bes ? " aus Besoldung" : "") + (kurz ? "" : ", PKV " + de(Q.P.vsp) + " €" + (Q.pkvAuto ? " aus deiner Lohnsteuer ermittelt" : "")) + "). Grenzsteuersatz ca. " + nf(Math.round(Q.gl * 10) / 10) + " %, KiSt " + nf(Q.P.kist ? Q.P.kistLand : 0) + " %";
+  return (Q.fehlt ? Q.fehlt + ". " : "") + "Schätzung: Lohnsteuer " + nf(Q.lst) + " % vom Steuerbrutto, KiSt " + nf(Q.kist) + " % der Lohnsteuer, Soli " + nf(Q.soli) + " %";
+}
+// Monatsabrechnung der Zulagen, gegliedert wie die Bezügemitteilung (Zulagen / Bruttosummen / gesetzliche Abzüge / Netto)
+function abrechnung(S, det) {
+  const set = S.set, st = S.st, Q = st.Q, an = S.duz > 0;
+  let sf = 0, sa = 0, nd = 0, sfP = 0; Object.keys(det).forEach(t => { const r = det[t]; sf += r.sf || 0; sa += r.sa || 0; nd += r.nd || 0; sfP += r.sfPfl || 0; });
+  const z = [];
+  const add = (l, kz, anz, einh, satz, betrag) => { if (Math.abs(betrag) > 0.004 || anz > 0.004) z.push({l, kz, anz, einh, satz, betrag}); };
+  add("DuZ Sonn-/Feiertag", "frei", sf - sfP, "Std.", set.sf, an ? (sf - sfP) * set.sf : 0);
+  add("DuZ Sonntagssatz (24./31.12. 12–14, Sa vor Ostern/Pfingsten)", "pfl", sfP, "Std.", set.sf, an ? sfP * set.sf : 0);
+  add("DuZ Samstag", "pfl", sa, "Std.", set.sa, an ? sa * set.sa : 0);
+  add("DuZ Nacht", "frei", nd, "Std.", set.nacht, an ? nd * set.nacht : 0);
+  const duzSum = z.reduce((a, r) => a + r.betrag, 0);
+  if (an && Math.abs(duzSum - S.duz) > 0.004 && z.length) z[z.length - 1].betrag += S.duz - duzSum; // Rundung wie Monatsblatt
+  const kzW = Q.dwzFrei ? "frei" : "pfl";
+  if (S.dwz > 0.004) {
+    const okw = set.dwzAn && S.ok, basis = set.nVor + (S.ok ? S.nacht : 0), maxStd = set.dwzSatz > 0 ? set.dwzMax / set.dwzSatz : 0, bez = set.dwzAn ? Math.min(basis, maxStd) : 0;
+    const grund = bez * set.dwzSatz, erh = okw ? S.n06 * set.dwzErh : 0, zus = okw && S.we >= 3 ? set.dwzZus : 0;
+    add("Zulage wechs. Zeiten – Grundbetrag", kzW, bez, "Std.", set.dwzSatz, grund);
+    add("Zulage wechs. Zeiten – Erhöhung 0–6 Uhr", kzW, okw ? S.n06 : 0, "Std.", set.dwzErh, erh);
+    add("Zulage wechs. Zeiten – Zuschlag Sa/So/Ft", kzW, zus ? 1 : 0, "pausch.", set.dwzZus, zus);
+    const d = S.dwz - grund - erh - zus; if (Math.abs(d) > 0.004) z[z.length - 1].betrag += d;
+  }
+  add("Tagegeld (§ 3 Nr. 13 EStG)", "frei", S.tgTage, "Tage", set.tgSatz, S.tg);
+  return {zeilen: z, brutto: st.brutto, frei: st.frei, pfl: st.pfl, lst: st.lst, kist: st.kist, soli: st.soli, abz: st.abz, netto: st.netto, Q,
+    duzUnter: !an && (sf + sa + nd) > 0};
+}
+// Gehalt + Zulagen des Monats (nur wenn Besoldung eingeschaltet und Rechenart Genau)
+function gesamtAbr(A) {
+  const Q = A.Q, B = Q.bes; if (!B || !Q.genau) return null;
+  const pfl = B.pfl + A.pfl, b = lstMonat(pfl, Q.P), brutto = B.brutto + A.brutto, abz = b.lst + b.kist + b.soli, netto = brutto - abz;
+  return {B, brutto, pfl, frei: brutto - pfl, lst: b.lst, kist: b.kist, soli: b.soli, abz, netto, sonst: B.sonst, aus: netto - B.sonst, gehaltNetto: B.brutto - Q.basis.lst - Q.basis.kist - Q.basis.soli};
+}
+function gesamtHtml(A) {
+  const G = gesamtAbr(A); if (!G) return "";
+  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
+  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
+  const sec = l => `<tr><td colspan="3" style="padding:8px 5px 4px;font-weight:700;color:#2f5597;border-bottom:2px solid #2f5597">${l}</td></tr>`;
+  const B = "font-weight:700;", kz = k => k === "frei" ? `<span style="color:#1e7a3c">frei</span>` : `<span style="color:#b3261e">pflichtig</span>`;
+  const row = (l, k, v, o = "") => `<tr>${tl(esc(l), o)}${td(k ? kz(k) : "", "text-align:center;" + o)}${td(de(v), B + o)}</tr>`;
+  let h = `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12.5px;width:100%;min-width:320px">` + sec("Bezügebestandteile");
+  h += G.B.zeilen.map(r => row(r.l, r.kz, r.betrag)).join("") + sec("Zulagen dieses Monats") + (A.zeilen.length ? A.zeilen.map(r => row(r.l, r.kz, r.betrag)).join("") : row("keine", "", 0));
+  h += sec("Bruttosummen") + row("Gesamtbrutto", "", G.brutto, "background:#eef2f8;") + row("Steuerbrutto", "", G.pfl);
+  h += sec("Gesetzliche Abzüge") + row("Lohnsteuer", "", -G.lst) + row("Kirchensteuer", "", -G.kist) + row("Solidaritätszuschlag", "", -G.soli);
+  h += sec("Netto") + row("Gesetzliches Netto", "", G.netto, "background:#eef2f8;") + (G.sonst ? row("Sonstige Abzüge (⚙︎)", "", -G.sonst) : "") + row("Auszahlung", "", G.aus, "background:#1f3864;color:#fff;") + `</table></div>`;
+  h += `<p class="note">Gehalt allein netto: ${de(G.gehaltNetto)} € · durch die Zulagen mehr: ${de(A.netto)} €. Die Zulagen zahlt die Bezügestelle meist 1–2 Monate später als Nachberechnung. Die private Krankenversicherung zahlst du selbst, sie ist hier nicht abgezogen. Im Dezember kann die Lohnsteuer durch den Jahresausgleich etwas niedriger sein.</p>`;
+  return h;
+}
+function abrechnungHtml(A) {
+  const td = (v, o = "") => `<td style="padding:4px 5px;text-align:right;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
+  const tl = (v, o = "") => `<td style="padding:4px 5px;text-align:left;border-bottom:1px solid #e3e7ee;${o}">${v}</td>`;
+  const th = (v, o = "") => `<th style="padding:4px 5px;font-weight:700;background:#1f3864;color:#fff;text-align:right;${o}">${v}</th>`;
+  const sec = l => `<tr><td colspan="5" style="padding:8px 5px 4px;font-weight:700;color:#2f5597;border-bottom:2px solid #2f5597">${l}</td></tr>`;
+  const B = "font-weight:700;", kz = k => k === "frei" ? `<span style="color:#1e7a3c">frei</span>` : `<span style="color:#b3261e">pflichtig</span>`;
+  const sum = (l, v, o = "") => `<tr>${tl(l, B + o)}<td colspan="3" style="border-bottom:1px solid #e3e7ee;${o}"></td>${td(de(v) + " €", B + o)}</tr>`;
+  let h = `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12.5px;width:100%;min-width:340px">
+  <tr>${th("Zulage", "text-align:left")}${th("Steuer", "text-align:center")}${th("Anzahl")}${th("Satz €")}${th("Betrag €")}</tr>` + sec("Zeitbezüge und Zulagen");
+  h += A.zeilen.length ? A.zeilen.map(r => `<tr>${tl(esc(r.l))}${td(kz(r.kz), "text-align:center")}${td(de(r.anz) + " " + r.einh, "white-space:nowrap")}${td(de(r.satz))}${td(de(r.betrag), B)}</tr>`).join("")
+    : `<tr>${tl("keine Zulagen in diesem Monat", "color:#64748b")}<td colspan="4" style="border-bottom:1px solid #e3e7ee"></td></tr>`;
+  h += sec("Bruttosummen") + sum("Gesamtbrutto (Zulagen)", A.brutto, "background:#eef2f8;") + sum("davon steuerfrei", A.frei) + sum("Steuerbrutto (steuerpflichtig)", A.pfl);
+  h += sec("Gesetzliche Abzüge" + (A.Q.genau ? "" : " (Schätzung)")) + sum("Lohnsteuer" + (A.Q.genau ? "" : " (" + nf(A.Q.lst) + " % vom Steuerbrutto)"), -A.lst) +
+    sum("Kirchensteuer" + (A.Q.genau ? "" : " (" + nf(A.Q.kist) + " % der Lohnsteuer)"), -A.kist) + sum("Solidaritätszuschlag" + (A.Q.genau ? "" : " (" + nf(A.Q.soli) + " %)"), -A.soli) + sum("Abzüge gesamt", -A.abz);
+  h += sec("Auszahlung") + sum("Zulagen netto", A.netto, "background:#1f3864;color:#fff;") + `</table></div>`;
+  h += `<p class="note">Steuerfrei: DuZ Sonntag/Feiertag/Nacht (§ 3b EStG) und Tagegeld. Steuerpflichtig: DuZ Samstag${A.Q.dwzFrei ? "" : " und Zulage wechselnde Zeiten (BFH VI R 20/16)"}. ${esc(stText(A.Q))}. Ändern unter ⚙︎ „Steuer auf Zulagen“. Keine Sozialversicherung (Beamte). Verbindlich ist die Bezügemitteilung.${A.duzUnter ? " DuZ nicht über der Mindeststundenzahl, darum 0 €." : ""}</p>`;
+  return h;
 }
 // Überträge wie in der Excel: Januar aus „Überträge aus dem Vorjahr“ (leer = automatisch aus dem Dezember davor,
 // falls das Vorjahr in der App steht), jeder weitere Monat aus dem Vormonat – auch über leere Monate hinweg.
@@ -232,7 +392,7 @@ function calcYear(y, depth, bis) {
   const tm = [["Sport", "set_tsport"], ["Schießen", "set_tschiess"], ["Schießtest", "set_ttest"], ["Einsatztraining", "set_tetr"]]
     .map(([n, s]) => { const done = sum(S => S.termin[n]); const soll = g(s); return {n, soll, done, offen: Math.max(0, soll - done), daten: terminDaten(y, n)}; });
   const r = {ms, yi, ueber: ms[bis - 1].S.ueber, saldo: sum(S => S.saldo), soll: sum(S => S.soll), ist: sum(S => S.ist), nacht: sum(S => S.nacht),
-    n06: sum(S => S.n06), duz: sum(S => S.duz), tg: sum(S => S.tg), tgTage: sum(S => S.tgTage), dwz: sum(S => S.dwz), gesamt: sum(S => S.gesamt),
+    n06: sum(S => S.n06), duz: sum(S => S.duz), st: ["brutto", "frei", "pfl", "duzPfl", "dwzPfl", "duzFrei", "tg", "lst", "kist", "soli", "abz", "netto"].reduce((o, k) => (o[k] = sum(S => S.st[k]), o), {Q: stSaetze()}), tg: sum(S => S.tg), tgTage: sum(S => S.tgTage), dwz: sum(S => S.dwz), gesamt: sum(S => S.gesamt),
     krank: sum(S => S.krank), da: sum(S => S.da), f: sum(S => S.f), pause: sum(S => S.pauseAnr), erfuellt: ms.filter(x => x.S.ok).length,
     urlaub, anspruch: g("set_urlaub"), rest: stand, restEr: erSt, restZu: zuSt, konto, letzterEintrag,
     zu: {halb, t25, ag, t26, t27, t28, t29, af, up, a4: R0.a4, T2: last.T2, P: last.P, extra, n2, maxT, zuW}, tm, tmOffen: tm.reduce((a, x) => a + x.offen, 0)};
@@ -318,7 +478,7 @@ function render() {
   $("kChips").innerHTML = [
     "Nacht " + de(S.nacht) + " Std.", "DuZ " + de(S.duz) + " €", "Tagegeld " + de(S.tg) + " € (" + S.tgTage + " T.)",
     `<span class="${S.paare >= S.set.paare ? "ok" : ""}">Dienstpaare ${S.paare} von ${S.set.paare}</span>`,
-    "Zulagen " + de(S.gesamt) + " €"
+    "Zulagen " + de(S.gesamt) + " € brutto · " + de(S.st.netto) + " € netto"
   ].map(x => x.startsWith("<span") ? x : "<span>" + esc(x) + "</span>").join("");
   const yr = calcYear(cur.y, 0, cur.m);
   const rows = [["Überstunden", carry.ue, S.ueber, "ue", deS], ["Nachtstd. (Zulage)", carry.nvor, S.nUeb, "nvor", de], ["Zusatzurlaub (Std.)", carry.zuvor, S.zuUeb, "zuvor", de]];
@@ -495,7 +655,7 @@ const SUMS = [["Soll (Std.)", "sum_soll"], ["Ist (Std.)", "sum_ist"], ["Mehr-/Mi
   ["Nachtstd. 20–6", "sum_nacht"], ["Nachtstd. 0–6", "sum_n06"], ["Pausen angerechnet", "sum_pause"], ["Urlaub / Krank (Tage)", "sum_uk"],
   ["DA / F (Tage)", "sum_daf"], ["Sport · Schieß. · Test · ETR", "sum_termine"], ["DuZ-Stunden", "sum_duzstd"], ["DuZ (€)", "sum_duz"],
   ["Tagegeld (€)", "sum_tg"], ["Dienstpaare 7–17 Std.", "sum_paare"], ["Dienste Sa/So/Feiert.", "sum_we"], ["Wechseldienst erfüllt?", "sum_ok"],
-  ["Zulage wechs. Zeiten (€)", "sum_dwz"], ["Nachtstd.-Übertrag", "sum_nueb"], ["Zusatzurlaub (½ Tag / Ü)", "sum_zu"], ["Zulagen gesamt (€)", "sum_gesamt", 1]];
+  ["Zulage wechs. Zeiten (€)", "sum_dwz"], ["Nachtstd.-Übertrag", "sum_nueb"], ["Zusatzurlaub (½ Tag / Ü)", "sum_zu"], ["Zulagen gesamt brutto (€)", "sum_gesamt", 1], ["davon steuerfrei (€)", "sum_stfrei"], ["davon steuerpflichtig (€)", "sum_stpfl"], ["Lohnsteuer + KiSt + Soli (€)", "sum_stabz"], ["Zulagen netto (€)", "sum_netto", 1]];
 const CARRY = [["ue", "Überstunden aus Vormonat"], ["nvor", "Nachtstd.-Übertrag (Zulage)"], ["zuvor", "Zusatzurlaub-Übertrag (Std.)"]];
 function fillSums() {
   const {S, out, carry} = calcMonth(cur.y, cur.m);
@@ -551,10 +711,31 @@ const GROUPS = [
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
+  ["Besoldung (selbst eintragen)", [["set_bes", "Gehalt mitrechnen", "Ja = Steuerbrutto und volles Monatsnetto aus diesen Beträgen · Beträge von deiner Bezügemitteilung", ["Nein", "Ja"]],
+    ["set_besgr", "Besoldungsgruppe / Stufe (nur zur Anzeige)", "z. B. A8 / Stufe 7", "text"],
+    ["set_gg", "Grundgehalt (€/Monat)", "Bezügemitteilung „Grundgehalt“"],
+    ["set_amtz", "Amtszulage (z. B. A9Z, A13Z)", "", ["Nein", "Ja"]], ["set_az", "Amtszulage (€/Monat)", ""],
+    ["set_polz", "Polizeizulage", "Zulage für vollzugspolizeiliche Aufgaben", ["Nein", "Ja"]], ["set_pz", "Polizeizulage (€/Monat)", ""],
+    ["set_fzverh", "Familienzuschlag verheiratet", "", ["Nein", "Ja"]], ["set_fz1", "Familienzuschlag verheiratet (€/Monat)", "„FZ-Verheirat.-Bestandteil“"],
+    ["set_fzk", "Familienzuschlag Kinder", "", ["Nein", "Ja"]], ["set_fzkb", "Familienzuschlag Kinder (€/Monat, alle Kinder zusammen)", "„FZ-Kinderbestandteil“"],
+    ["set_vlj", "Vermögenswirksame Leistungen vom Arbeitgeber", "", ["Nein", "Ja"]], ["set_vlag", "Vermögenswirksame Leistungen AG (€/Monat)", "„Vermögensb. AG-Anteil“"],
+    ["set_bpfl", "Weitere steuerpflichtige Bezüge (€/Monat)", "leer = keine"],
+    ["set_bfrei", "Weitere steuerfreie Bezüge (€/Monat)", "z. B. Sport-Abnutzungsentschädigung"],
+    ["set_sonstabz", "Sonstige Abzüge vom Netto (€/Monat)", "z. B. VL-Anlage, Gewerkschaft, Sozialwerk"]]],
+  ["Steuer auf Zulagen", [["set_stmodus", "Rechenart", "Genau = Lohnsteuer-Formel · Prozent = einfache Schätzung", ["Genau", "Prozent"]],
+    ["set_stkl", "Steuerklasse", "steht auf der Bezügemitteilung", ["I", "II", "III", "IV", "V", "VI"]],
+    ["set_kfb", "Kinderfreibeträge (Zahl)", "0 = keine · z. B. 0,5 / 1 / 2 · zählt nur für Kirchensteuer und Soli"],
+    ["set_stbrutto", "Steuerbrutto lfd. im Monat ohne Zulagen (€)", "nur wenn Besoldung aus · Bezügemitteilung „Steuerbrutto, lfd.“"],
+    ["set_pkv", "Private Kranken-/Pflegeversicherung (€/Monat)", "Bezügemitteilung „PKV Basistarif KV/PV“"],
+    ["set_lstref", "Nur wenn PKV unbekannt: Lohnsteuer lfd. (€)", "gleicher Monat wie Steuerbrutto · daraus wird die PKV ermittelt"],
+    ["set_faktor", "Faktor (nur Steuerklasse IV)", "leer oder 0 = ohne Faktor · z. B. 0,950"],
+    ["set_stfb", "Steuerfreibetrag im Monat (€)", "Bezügemitteilung „Monatsfreibetrag“ · meist 0"],
+    ["set_kist", "Kirchensteuer", "", ["Ja", "Nein"]], ["set_kistland", "Kirchensteuer-Satz Land (%)", "Rheinland-Pfalz 9 · Bayern/BW 8"],
+    ["set_lst", "Nur Rechenart Prozent: Grenzsteuersatz (%)", "z. B. 30"], ["set_kistsatz", "Nur Rechenart Prozent: KiSt (% der Lohnsteuer)", "z. B. 8,2"], ["set_soli", "Nur Rechenart Prozent: Soli (% der Lohnsteuer)", "meist 0"], ["set_dwzfrei", "Zulage wechselnde Zeiten steuerfrei", "Nein = steuerpflichtig (BFH VI R 20/16)", ["Ja", "Nein"]]]],
   ["Pausen und Zusatzurlaub", [["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Zusatzurlaubstage von Hand", "zusätzlich zu Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
 function fillSettings() {
-  let h = "";
+  let h = `<div class="sec"><h3>${APP_VERSION}</h3><p class="note" style="margin:0">${esc(APP_STAND)}</p></div>`;
   GROUPS.forEach(([g, items]) => {
     h += `<div class="sec"><h3>${esc(g)}</h3>`;
     items.forEach(([n, l, info, opts]) => {
@@ -572,7 +753,8 @@ function fillSettings() {
   $("setBody").innerHTML = h;
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    state.settings = {name: state.settings.name || "", _zeiten: state.settings._zeiten}; state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    const keep = {}; ["name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
@@ -591,7 +773,7 @@ function fillYear() {
   $("jTitle").innerHTML = "Jahresübersicht " + y;
   const tiles = [["Überstunden gesamt", deS(Y.ueber), 1, Y.ueber > num(setting("set_warn"))], ["davon dieses Jahr", deS(Y.saldo)], ["Nachtstunden", de(Y.nacht)],
     ["DuZ gesamt (€)", de(Y.duz)], ["Resturlaub (Tage)", nf(Y.rest) + (Y.restZu ? " (Z " + nf(Y.restZu) + ")" : ""), 1], ["Termine offen", String(Y.tmOffen)], ["Tagegeld gesamt (€)", de(Y.tg)],
-    ["Zulage wechs. Zeiten (€)", de(Y.dwz)], ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["Zulagen gesamt (€)", de(Y.gesamt), 1]];
+    ["Zulage wechs. Zeiten (€)", de(Y.dwz)], ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["Zulagen brutto (€)", de(Y.gesamt), 1], ["Zulagen netto (€)", de(Y.st.netto), 1]];
   let h = `<div class="sums">${tiles.map(([l, v, hl, w]) => `<div class="${hl ? "hl" : ""}${w ? " warn" : ""}"><span class="lbl">${l}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
   h += `<div class="sec" style="margin-top:12px"><h3>Überträge aus dem Vorjahr (Stand 31.12.${y - 1})</h3>
     <p class="note" style="margin:0 0 6px">${yi.src ? "Leer lassen = automatisch aus Dezember " + (y - 1) + " in der App." : "Steht " + (y - 1) + " nicht in der App, hier die Werte aus deiner Excel oder Abrechnung eintragen."}</p>` +
@@ -611,6 +793,12 @@ function fillYear() {
     <div class="zrow"><span>Übertrag Abs. 2 ins Folgejahr (Std.)</span><b>${de(Y.zu.t29)}</b></div>
     <p class="note">Schätzung zur Kontrolle. Verbindlich ist die Personalstelle.</p></div>`;
   h += `<div class="sec"><h3>Wodurch die Zusatzurlaubstage ${y} entstehen</h3>${zuHerkunftHtml(y)}<button class="btn pri" data-zupdf="${y}" style="width:100%;margin-top:10px">Zusatzurlaub-Nachweis ${y} als PDF</button></div>`;
+  { const st = Y.st, zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
+    h += `<div class="sec"><h3>Zulagen ${y} – brutto und netto</h3>` + zr("Gesamtbrutto", de(st.brutto) + " €", 1) + zr("davon steuerfrei", de(st.frei) + " €") + zr("Steuerbrutto (steuerpflichtig)", de(st.pfl) + " €") +
+      zr("Lohnsteuer", "− " + de(st.lst) + " €") + zr("Kirchensteuer", "− " + de(st.kist) + " €") + zr("Solidaritätszuschlag", "− " + de(st.soli) + " €") + zr("Zulagen netto", de(st.netto) + " €", 1) +
+      `<div class="mrow hd" style="margin-top:6px"><span>Monat</span><span>Brutto</span><span>stpfl.</span><span>Abzüge</span><span>Netto</span></div>` +
+      Y.ms.map((x, i) => `<button class="mrow" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}</span><span>${de(x.S.st.brutto)}</span><span>${de(x.S.st.pfl)}</span><span>${de(x.S.st.abz)}</span><span>${de(x.S.st.netto)}</span></button>`).join("") +
+      `<p class="note">${esc(stText(st.Q))}. Einstellen unter ⚙︎ „Steuer auf Zulagen“. Einzelheiten je Monat im Zulagen-Blatt.</p></div>`; }
   h += `<div class="sec"><h3>Termine ${y}</h3>${Y.tm.map(t => `<div style="padding:6px 0"><div class="zrow" style="border:0;padding:0"><span>${t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n}</span><b>${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen + " offen" : " ✔"}</b></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div><div class="note" style="margin-top:4px">${t.daten.length ? "am " + esc(t.daten.join(", ")) : "noch kein Datum"}</div></div>`).join("")}
     <p class="note">Gezählt wird das Feld „Termin“ an den Tagen.</p></div>`;
   h += `<div class="sec"><h3>Monate (antippen zum Öffnen)</h3><div class="mrow hd"><span>Monat</span><span>Saldo</span><span>Überst.</span><span>Ü Nacht</span><span>Zulagen €</span></div>` +
@@ -715,7 +903,7 @@ function makePdf(y, m) {
   const tiles = [["Überstunden gesamt", sg(S.ueber) + " Std.", S.ueber > S.set.warn ? ORANGE : NAVY, WHITE],
     ["Mehr-/Minderstunden Monat", sg(S.saldo) + " Std.", PALE, S.saldo < -0.004 ? RED : S.saldo > 0.004 ? GREEN : INK],
     ["Nachtstunden 20–6 Uhr", nn(S.nacht) + " Std.", PALE, INK],
-    ["Zulagen + Tagegeld", eu(S.gesamt), PALE, INK]];
+    ["Zulagen brutto / netto", de(S.gesamt) + " / " + de(S.st.netto) + " €", PALE, INK]];
   const tw = (IW - 3 * 8) / 4;
   tiles.forEach(([l, v, bg, fg], i) => {
     const x = M + i * (tw + 8); box(x, y0, tw, 40, bg, 6);
@@ -729,33 +917,35 @@ function makePdf(y, m) {
     t(title, x, y, {s: 8.5, b: true, c: MID});
     doc.setDrawColor(...MID); doc.setLineWidth(0.7); doc.line(x, y + 3, x + w, y + 3);
     rows.forEach(([l, v, bold], i) => {
-      const yy = y + 13.5 + i * 10.6;
-      if (bold) { box(x, yy - 7.8, w, 10.4, PALE); }
+      const yy = y + 12.5 + i * 9.8;
+      if (bold) { box(x, yy - 7.4, w, 9.8, PALE); }
       t(l, x + 2, yy, {s: 7.2, b: !!bold, w: w - 76});
       t(A(v), x + w - 2, yy, {s: 7.5, b: true, a: "right", w: 74});
     });
-    return y + 13.5 + rows.length * 10.6;
+    return y + 12.5 + rows.length * 9.8;
   };
   const SB = 238, TW = IW - SB - 14, sx = M + TW + 14, bw = SB, bx = () => sx;
   const yTop = 118; let ys0 = yTop;
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
   const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
     ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]]);
-  const e2 = ys0 = block(bx(1), ys0 + 9, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
-    ["Tagegeld (" + tgTxt + ")", nn(S.tg)], ["Gesamtbetrag Monat", eu(S.gesamt), 1]]);
-  const e3 = ys0 = block(bx(2), ys0 + 9, bw, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
+  const e2 = ys0 = block(bx(1), ys0 + 7, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
+    ["Tagegeld (" + tgTxt + ")", nn(S.tg)], ["Gesamtbrutto Monat", eu(S.gesamt), 1],
+    ["davon steuerfrei / steuerpflichtig", nn(S.st.frei) + " / " + nn(S.st.pfl)], ["Lohnsteuer + KiSt + Soli" + (S.st.Q.genau ? "" : " (" + nf(S.st.Q.lst) + " %)"), "- " + nn(S.st.abz)],
+    ["Netto Monat", eu(S.st.netto), 1]]);
+  const e3 = ys0 = block(bx(2), ys0 + 7, bw, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
     ["Dienstpaare (7–17 Std.)", S.paare + " von " + S.set.paare], ["Dienste Sa/So/Feiertag", String(S.we)],
     ["Wechseldienst erfüllt", S.ok ? "ja" : "nein", 1], ["Zusatzurlaub (½ Tag)", S.zuHalb ? "½ Tag" : "kein"]]);
 
   const tm = S.termin;
   const K = yr.konto[m - 1];
-  const f1b = ys0 = block(bx(0), ys0 + 9, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f],
+  const f1b = ys0 = block(bx(0), ys0 + 7, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f],
     ["Zusatzurlaub " + nf(K.zuStart + K.plus) + " - " + nf(K.ausZu) + " genommen" + (K.manZu ? " (eingetr.)" : ""), nf(K.zuEnde)],
     ["Erholungsurlaub " + nf(K.erStart) + " - " + nf(K.ausEr) + " genommen" + (K.manEr ? " (eingetr.)" : ""), nf(K.erEnde)],
     ["= Resturlaub Monatsende", nf(K.ende), 1]]);
-  const f2b = ys0 = block(bx(1), ys0 + 9, bw, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
+  const f2b = ys0 = block(bx(1), ys0 + 7, bw, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
     ["Nachtstd. (Zulage)", nn(carry.nvor) + "  >  " + nn(S.nUeb)], ["Zusatzurlaub (Std.)", nn(carry.zuvor) + "  >  " + nn(S.zuUeb)]]);
-  const f3b = ys0 = block(bx(2), ys0 + 9, bw, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
+  const f3b = ys0 = block(bx(2), ys0 + 7, bw, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
     ["Schießen", tm["Schießen"] + " (Jahr " + yr.tm[1].done + "/" + nf(yr.tm[1].soll) + ")"], ["Schießtest", tm["Schießtest"] + " (Jahr " + yr.tm[2].done + "/" + nf(yr.tm[2].soll) + ")"],
     ["Einsatztraining", tm["Einsatztraining"] + " (Jahr " + yr.tm[3].done + "/" + nf(yr.tm[3].soll) + ")"]]);
   y0 = yTop;
@@ -807,7 +997,7 @@ function makePdf(y, m) {
   doc.line(sx, yf - 10, sx + hw, yf - 10); doc.line(sx + hw + 12, yf - 10, sx + SB, yf - 10);
   t("Datum, Unterschrift", sx, yf - 2, {s: 6.5, c: GREY}); t("Gesehen / Vorgesetzte(r)", sx + hw + 12, yf - 2, {s: 6.5, c: GREY});
   const n = new Date();
-  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App · Angaben ohne Gewähr", W / 2, H - 8, {s: 6, c: GREY, a: "center"});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Angaben ohne Gewähr", W / 2, H - 8, {s: 6, c: GREY, a: "center"});
   const fn = "Arbeitszeit " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
@@ -850,19 +1040,19 @@ function makeYearPdf(y) {
   if (persLine()) txt(persLine(), W - M - 8, H - 37, 7.5, false, [215, 225, 245], "right", 420);
   const tiles = [["ÜBERSTUNDEN GESAMT", fmtS(Y.ueber)], ["davon dieses Jahr", fmtS(Y.saldo)], ["Nachtstunden", f1(Y.nacht)], ["DuZ gesamt (€)", f1(Y.duz)],
     ["Resturlaub (Tage)", A(nf(Y.rest))], ["Termine offen", String(Y.tmOffen)], ["Tagegeld gesamt (€)", f1(Y.tg)], ["Zulage wechs. Zeiten (€)", f1(Y.dwz)],
-    ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["ZULAGEN GESAMT (€)", f1(Y.gesamt)]];
+    ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["ZULAGEN brutto / netto", f1(Y.gesamt) + " / " + f1(Y.st.netto)]];
   const bw = 78, step = (W - 2 * M - 78) / 9, ty = H - 80;
   tiles.forEach(([l, v], i) => { const x = M + i * step; const w = i === 0 && Y.ueber > num(setting("set_warn"));
     rect(x, ty, bw, 28, w ? [255, 191, 77] : LIGHT); txt(l, x + 3, ty + 20, 6, true, DARK, "left", bw - 6); txt(v, x + bw / 2, ty + 5, 10, true, [0, 0, 0], "center", bw - 6); });
   const cols = [["Monat", 54], ["Soll|Std.", 0], ["Ist|Std.", 0], ["Mehr-/|Minder", 0], ["Überst.|gesamt", 0], ["Nacht|20–6", 0], ["Nacht|0–6", 0], ["DuZ|€", 0],
     ["Urlaub|Tage", 0], ["Krank|Tage", 0], ["DA|Tage", 0], ["F|Tage", 0], ["Sport", 0], ["Schie-|ßen", 0], ["Schieß-|test", 0], ["ETR", 0], ["Tage-|geld €", 0],
-    ["Dienst-|paare", 0], ["Voraus.|erfüllt", 0], ["Übertrag|Nachtst.", 0], ["Zulage|wZ €", 0], ["ZU Abs.1|½ Tage", 0], ["ZU Ü|Abs. 1", 0], ["Pausen|angerechn.", 0], ["Zulagen|gesamt €", 0]];
+    ["Dienst-|paare", 0], ["Voraus.|erfüllt", 0], ["Übertrag|Nachtst.", 0], ["Zulage|wZ €", 0], ["ZU Abs.1|½ Tage", 0], ["ZU Ü|Abs. 1", 0], ["Pausen|angerechn.", 0], ["Zulagen|brutto €", 0], ["Zulagen|netto €", 0]];
   const cw = (W - 2 * M - 54) / (cols.length - 1); cols.forEach(c => { if (!c[1]) c[1] = cw; });
   const row = S => [f1(S.soll), f1(S.ist), fmtS(S.saldo), fmtS(S.ueber), f1(S.nacht), f1(S.n06), f1(S.duz), S.urlaub, S.krank, S.da, S.f,
-    S.termin["Sport"], S.termin["Schießen"], S.termin["Schießtest"], S.termin["Einsatztraining"], f1(S.tg), S.paare, S.ok ? "ja" : "nein", f1(S.nUeb), f1(S.dwz), S.zuHalb, f1(S.zuUeb), f1(S.pauseAnr), f1(S.gesamt)];
+    S.termin["Sport"], S.termin["Schießen"], S.termin["Schießtest"], S.termin["Einsatztraining"], f1(S.tg), S.paare, S.ok ? "ja" : "nein", f1(S.nUeb), f1(S.dwz), S.zuHalb, f1(S.zuUeb), f1(S.pauseAnr), f1(S.gesamt), f1(S.st.netto)];
   const sumS = k => Y.ms.reduce((a, x) => a + x.S[k], 0), sumT = k => Y.ms.reduce((a, x) => a + x.S.termin[k], 0);
   const tot = [f1(Y.soll), f1(Y.ist), fmtS(Y.saldo), fmtS(Y.ueber), f1(Y.nacht), f1(Y.n06), f1(Y.duz), Y.urlaub, Y.krank, Y.da, Y.f, sumT("Sport"), sumT("Schießen"), sumT("Schießtest"), sumT("Einsatztraining"),
-    f1(Y.tg), sumS("paare"), Y.erfuellt + "/12", f1(Y.ms[11].S.nUeb), f1(Y.dwz), Y.zu.halb, f1(Y.zu.af), f1(Y.pause), f1(Y.gesamt)];
+    f1(Y.tg), sumS("paare"), Y.erfuellt + "/12", f1(Y.ms[11].S.nUeb), f1(Y.dwz), Y.zu.halb, f1(Y.zu.af), f1(Y.pause), f1(Y.gesamt), f1(Y.st.netto)];
   let yh = ty - 30, x = M;
   cols.forEach(([l, w], i) => { rect(x, yh, w, 22, i === 0 ? DARK : MID); const [a, b] = l.split("|"); txt(a, x + w / 2, yh + (b ? 13 : 8), 6, true, [255, 255, 255], "center", w - 2); if (b) txt(b, x + w / 2, yh + 5, 6, true, [255, 255, 255], "center", w - 2); x += w; });
   doc.setDrawColor(191, 191, 191); doc.setLineWidth(0.4);
@@ -892,7 +1082,7 @@ function makeYearPdf(y) {
   }));
   const n = new Date();
   txt("Zusatzurlaub: Schätzung zur Kontrolle, verbindlich ist die Personalstelle. Ins nächste Jahr höchstens 40 Überstunden (§ 7 Abs. 4 AZV).", M, 18, 6, false, GREY);
-  txt("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, 18, 6, false, GREY, "right");
+  txt("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION, W - M, 18, 6, false, GREY, "right");
   const fn = "Jahresübersicht " + y + (setting("name") ? " " + setting("name").replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
@@ -975,10 +1165,12 @@ let zY = 0, zM = 0;
 function fillZul() {
   const Z = zulData(zY, zM), D = Z.dwz, set = Z.set;
   $("zTitle").textContent = "Zulagen " + MONATE_ANZ[zM - 1] + " " + zY;
-  const tiles = [["DuZ (€)", de(Z.duz.betrag)], ["Zulage wechs. Zeiten (€)", de(D.summe)], ["Tagegeld (€)", de(Z.tg.betrag)], ["Gesamt (€)", de(Z.gesamt), 1]];
+  const AB = abrechnung(Z.S, calcMonth(zY, zM).det);
+  const tiles = [["DuZ (€)", de(Z.duz.betrag)], ["Zulage wechs. Zeiten (€)", de(D.summe)], ["Tagegeld (€)", de(Z.tg.betrag)], ["Gesamt brutto (€)", de(Z.gesamt), 1], ["Steuer + KiSt (€)", de(AB.abz)], ["Gesamt netto (€)", de(AB.netto), 1]];
   const zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
   let h = `<div class="sums">${tiles.map(([l, v, hl]) => `<div class="${hl ? "hl" : ""}"><span class="lbl">${l}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
-  h += `<div class="sec" style="margin-top:12px"><h3>Zulage für Dienst zu wechselnden Zeiten</h3>` +
+  h += `<div class="sec" style="margin-top:12px"><h3>Abrechnung ${MONATE_ANZ[zM - 1]} – brutto und netto</h3>${abrechnungHtml(AB)}</div>`;
+  h += `<div class="sec"><h3>Zulage für Dienst zu wechselnden Zeiten</h3>` +
     zr("Dienstpaare (" + nf(set.wzMin) + "–" + nf(set.wzMax) + " Std.)", D.paare + " von " + nf(D.paareSoll) + (D.paare >= D.paareSoll ? " ✔" : " ✘")) +
     zr("Nachtstunden 20–6 Uhr", de(D.nacht) + " (mind. " + nf(D.nachtMin) + ")" + (D.nacht >= D.nachtMin ? " ✔" : " ✘")) +
     zr("Voraussetzung erfüllt", D.ok ? "ja" : "nein", 1) +
@@ -1018,13 +1210,60 @@ function fillZul() {
     return `<div class="zrow" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(x.datum)} ${esc(x.art)}</b><span>${esc(x.zeit)}</span></div><div class="note" style="margin:2px 0 0">${p.join(" · ")}</div></div>`;
   }).join("") : `<p class="note">In diesem Monat noch keine Tage mit Zulagen.</p>`) + `</div>`;
   h += `<div class="sec"><h3>Sätze und Grundbeträge</h3>` + Z.saetze.map(([l, v]) => zr(l, v)).join("") + `<p class="note">Ändern unter ⚙︎ Einstellungen.</p></div>
-    <button class="btn pri" id="zPdf" style="width:100%">Zulagen als PDF</button>`;
+    <button class="btn pri" id="zPdf" style="width:100%">Zulagen als PDF</button>
+    <button class="btn" id="zAbr" style="width:100%;margin-top:8px">Monatsabrechnung Gehalt + Zulagen (eigenes PDF)</button>`;
   $("zBody").innerHTML = h;
+  $("zAbr").onclick = () => { if (!gesamtAbr(abrechnung(calcMonth(zY, zM).S, calcMonth(zY, zM).det))) { toast("Zuerst unter ⚙︎ „Besoldung“ auf Ja stellen und Beträge eintragen (Rechenart Genau)."); return; }
+    try { const {blob, name} = makeAbrPdf(zY, zM); deliver(blob, name, "Monatsabrechnung " + MONATE_ANZ[zM - 1] + " " + zY); } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); } };
   $("zPdf").onclick = () => { try { const {blob, name} = makeZulPdf(zY, zM); deliver(blob, name, "Zulagen " + MONATE_ANZ[zM - 1] + " " + zY); } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); } };
 }
 $("zulBtn").onclick = () => { zY = cur.y; zM = cur.m; fillZul(); openSheet("zulS"); $("zBody").scrollTop = 0; };
 $("zPrev").onclick = () => { if (--zM < 1) { zM = 12; zY--; } fillZul(); };
 $("zNext").onclick = () => { if (++zM > 12) { zM = 1; zY++; } fillZul(); };
+// Eigenes PDF „Monatsabrechnung“: Gehalt + Zulagen des Monats, gegliedert wie die Bezügemitteilung (A4 hoch)
+function makeAbrPdf(y, m) {
+  const c = calcMonth(y, m), AB = abrechnung(c.S, c.det), G = gesamtAbr(AB); if (!G) throw new Error("Besoldung aus");
+  const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: "portrait", unit: "pt", format: "a4"});
+  const W = 595.28, H = 841.89, M = 34, IW = W - 2 * M, NAVY = [31, 56, 100], INK = [21, 34, 56], GREY = [100, 110, 125], PALE = [238, 242, 248], WHITE = [255, 255, 255], LINE = [210, 216, 226];
+  const box = (x, yy, w, h, col) => { doc.setFillColor(...col); doc.rect(x, yy, w, h, "F"); };
+  const A = v => String(v == null ? "" : v).replace(/−/g, "-").replace(/⚙︎/g, "Einstellungen");
+  const t = (v, x, yy, o = {}) => { v = A(v); if (!v) return; doc.setFont("helvetica", o.b ? "bold" : "normal"); let fs = o.s || 9; doc.setFontSize(fs);
+    if (o.w) while (fs > 5 && doc.getTextWidth(v) > o.w) { fs -= 0.25; doc.setFontSize(fs); } doc.setTextColor(...(o.c || INK)); doc.text(v, x, yy, {align: o.a || "left"}); };
+  const name = setting("name"), n = new Date();
+  doc.setProperties({title: "Monatsabrechnung " + MONATE_ANZ[m - 1] + " " + y + (name ? " – " + name : "")});
+  box(0, 0, W, 62, NAVY);
+  t("MONATSABRECHNUNG GEHALT + ZULAGEN", M, 20, {s: 8, b: true, c: [175, 195, 230]});
+  t(MONATE_ANZ[m - 1] + " " + y, M, 47, {s: 21, b: true, c: WHITE});
+  if (name) t(name, W - M, 26, {s: 12, b: true, c: WHITE, a: "right", w: 250});
+  if (persLine()) t(persLine(), W - M, 44, {s: 7.5, c: [205, 218, 240], a: "right", w: 300});
+  let q = 76; const tw = (IW - 24) / 4;
+  [["Gesamtbrutto", G.brutto], ["Gesetzl. Abzüge", -G.abz], ["Gesetzliches Netto", G.netto], ["Auszahlung", G.aus]].forEach(([l, v], i) => {
+    const x = M + i * (tw + 8), hl = i === 3; box(x, q, tw, 38, hl ? NAVY : PALE);
+    t(l, x + 8, q + 13, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(de(v) + " €", x + 8, q + 30, {s: 13, b: true, c: hl ? WHITE : INK, w: tw - 16}); });
+  q += 54;
+  const cx = [M + 4, M + 330, M + IW - 4];
+  box(M, q, IW, 16, NAVY); t("Lohnart", cx[0], q + 11, {s: 8, b: true, c: WHITE}); t("Steuer", cx[1], q + 11, {s: 8, b: true, c: WHITE, a: "center"}); t("Monatsbetrag €", cx[2], q + 11, {s: 8, b: true, c: WHITE, a: "right"}); q += 16;
+  const nRows = G.B.zeilen.length + Math.max(1, AB.zeilen.length) + 9, RH = Math.min(15, (H - 150 - q - 6 * 21) / nRows);
+  const sec = l => { q += 5; t(l, M + 4, q + 9, {s: 9, b: true, c: NAVY}); doc.setDrawColor(...NAVY); doc.setLineWidth(0.8); doc.line(M, q + 12, M + IW, q + 12); q += 16; };
+  const row = (l, k, v, o = {}) => { if (o.fill) box(M, q, IW, RH, o.fill);
+    t(l, cx[0], q + RH - 4, {s: 8.2, b: o.b, c: o.c || INK, w: 300}); if (k) t(k === "frei" ? "steuerfrei" : "steuerpflichtig", cx[1], q + RH - 4, {s: 7.8, c: k === "frei" ? [30, 122, 60] : [179, 38, 30], a: "center"});
+    t(de(v), cx[2], q + RH - 4, {s: 8.2, b: true, c: o.c || INK, a: "right"}); doc.setDrawColor(...LINE); doc.setLineWidth(0.4); doc.line(M, q + RH, M + IW, q + RH); q += RH; };
+  sec("Bezügebestandteile"); G.B.zeilen.forEach(r => row(r.l, r.kz, r.betrag));
+  sec("Zulagen dieses Monats"); if (AB.zeilen.length) AB.zeilen.forEach(r => row(r.l, r.kz, r.betrag)); else row("keine", "", 0, {c: GREY});
+  sec("Bruttosummen"); row("Gesamtbrutto", "", G.brutto, {b: true, fill: PALE}); row("Steuerbrutto", "", G.pfl, {b: true});
+  sec("Gesetzliche Abzüge"); row("Lohnsteuer", "", -G.lst); row("Kirchensteuer", "", -G.kist); row("Solidaritätszuschlag", "", -G.soli);
+  sec("Netto"); row("Gesetzliches Netto", "", G.netto, {b: true, fill: PALE}); if (G.sonst) row("Sonstige Abzüge", "", -G.sonst); row("Auszahlung", "", G.aus, {b: true, fill: NAVY, c: WHITE});
+  q += 18; t("Hinweise", M, q, {s: 9, b: true, c: NAVY}); q += 4;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.6);
+  ["Gehalt allein netto: " + de(G.gehaltNetto) + " €. Durch die Zulagen dieses Monats mehr: " + de(AB.netto) + " €.", stText(AB.Q) + ".",
+   "Bezüge so, wie unter Einstellungen > Besoldung eingetragen" + (G.B.gr ? " (" + G.B.gr + ")" : "") + ". Die Zulagen zahlt die Bezügestelle meist 1-2 Monate später als Nachberechnung.",
+   "Private Krankenversicherung ist nicht abgezogen (zahlst du selbst). Im Dezember kann die Lohnsteuer durch den Jahresausgleich niedriger sein.",
+   "Monatsberechnung zur Kontrolle, keine Rückrechnung. Verbindlich ist die Bezügemitteilung."].forEach(l => {
+    doc.splitTextToSize(A(l), IW).forEach((s2, k) => { q += 10; t((k ? "  " : "- ") + s2, M, q, {s: 7.6}); }); q += 2; });
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION, W - M, H - 16, {s: 6.3, c: GREY, a: "right"});
+  const fn = "Monatsabrechnung " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
+  return {blob: doc.output("blob"), name: fn, doc};
+}
 function makeZulPdf(y, m) {
   const Z = zulData(y, m), D = Z.dwz, set = Z.set;
   const {jsPDF} = window.jspdf;
@@ -1044,7 +1283,8 @@ function makeZulPdf(y, m) {
   if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
   if (persLine()) t(persLine(), W - M, 42, {s: 8, c: [205, 218, 240], a: "right", w: 360});
   let y0 = 66; const tw = (IW - 24) / 4;
-  [["DuZ", de(Z.duz.betrag) + " €"], ["Zulage wechs. Zeiten", de(D.summe) + " €"], ["Tagegeld", de(Z.tg.betrag) + " €"], ["Gesamt", de(Z.gesamt) + " €"]].forEach(([l, v], i) => {
+  const AB = abrechnung(Z.S, calcMonth(y, m).det);
+  [["DuZ", de(Z.duz.betrag) + " €"], ["Zulage wechs. Zeiten", de(D.summe) + " €"], ["Tagegeld", de(Z.tg.betrag) + " €"], ["Gesamt brutto / netto", de(Z.gesamt) + " / " + de(AB.netto) + " €"]].forEach(([l, v], i) => {
     const x = M + i * (tw + 8), hl = i === 3; box(x, y0, tw, 38, hl ? NAVY : PALE, 6);
     t(l, x + 9, y0 + 13, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(v, x + 9, y0 + 30, {s: 14, b: true, c: hl ? WHITE : INK, w: tw - 18}); });
   y0 += 52;
@@ -1059,7 +1299,7 @@ function makeZulPdf(y, m) {
   const e2 = block(bxx(1), y0, bw, "DuZ und Tagegeld", [
     [de(Z.duz.sf) + " Std. Sonn-/Feiertag x " + de(set.sf) + " €", de(Z.duz.sf * set.sf) + " €"], [de(Z.duz.sa) + " Std. Samstag x " + de(set.sa) + " €", de(Z.duz.sa * set.sa) + " €"],
     [de(Z.duz.nd) + " Std. Nacht x " + de(set.nacht) + " €", de(Z.duz.nd * set.nacht) + " €"], ["= DuZ (" + de(Z.duz.std) + " Std.)" + (Z.duz.aus && Z.duz.roh > 0 ? " - unter Mindeststunden" : ""), de(Z.duz.betrag) + " €", 1],
-    ["", ""], [Z.tg.tage + " Tage Tagegeld x " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1], ["", ""], ["Zulagen gesamt", de(Z.gesamt) + " €", 1]]);
+    ["", ""], [Z.tg.tage + " Tage Tagegeld x " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1], ["", ""], ["Zulagen gesamt brutto", de(Z.gesamt) + " €", 1], ["- Lohnsteuer + KiSt + Soli", "-" + de(AB.abz) + " €"], ["Zulagen netto (Abrechnung Seite 2)", de(AB.netto) + " €", 1]]);
   const U = Z.zu;
   const z1 = block(bxx(2), y0, bw, "Zusatzurlaub § 12 EUrlV - " + MONATE_ANZ[m - 1], [
     ["Dienstpaare (Wechseldienst)", U.paare + " von " + nf(U.paareSoll)], ["Nachtstd. " + de(U.nacht) + " + Übertrag Abs. 1 " + de(U.vor), de(U.basis) + " Std."],
@@ -1088,7 +1328,53 @@ function makeZulPdf(y, m) {
   if (Z.duz.aus && Z.duz.roh > 0) { t("DuZ wird erst ab mehr als " + nf(set.duzMin) + " Std. im Monat gezahlt - darum 0 €, obwohl einzelne Tage Beträge zeigen.", M, y0 + 12, {s: 7, c: GREY}); y0 += 12; }
   const n = new Date();
   t("Rechtsgrundlagen: DuZ nach Landes-/Bundes-EZulV, Zulage wechs. Zeiten §§ 17a, 17b EZulV, Zusatzurlaub § 12 EUrlV. Angaben ohne Gewähr.", M, H - 10, {s: 6.3, c: GREY});
-  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, H - 10, {s: 6.3, c: GREY, a: "right"});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION, W - M, H - 10, {s: 6.3, c: GREY, a: "right"});
+  // Seite 2: Abrechnung wie Bezügemitteilung
+  doc.addPage("a4", "landscape");
+  box(0, 0, W, 56, NAVY);
+  t("ABRECHNUNG ZULAGEN – BRUTTO UND NETTO" + (AB.Q.genau ? "" : " (SCHÄTZUNG)"), M, 18, {s: 8, b: true, c: [175, 195, 230]});
+  t(MONATE_ANZ[m - 1] + " " + y, M, 43, {s: 21, b: true, c: WHITE});
+  if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
+  if (persLine()) t(persLine(), W - M, 42, {s: 8, c: [205, 218, 240], a: "right", w: 360});
+  let q = 66; const tw2 = (IW - 32) / 5;
+  [["Gesamtbrutto", AB.brutto], ["davon steuerfrei", AB.frei], ["Steuerbrutto", AB.pfl], ["Abzüge", -AB.abz], ["Netto", AB.netto]].forEach(([l, v], i) => {
+    const x2 = M + i * (tw2 + 8), hl = i === 4; box(x2, q, tw2, 38, hl ? NAVY : PALE, 6);
+    t(l, x2 + 9, q + 13, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(de(v) + " €", x2 + 9, q + 30, {s: 14, b: true, c: hl ? WHITE : INK, w: tw2 - 18}); });
+  q += 56;
+  const TX = M, TWd = 560, c2 = [["Zulage / Lohnart", 270, "l"], ["Steuer", 70, "c"], ["Anzahl", 70, "r"], ["Satz €", 70, "r"], ["Betrag €", 80, "r"]];
+  box(TX, q, TWd, 16, NAVY); let xx = TX;
+  c2.forEach(([l, w, al]) => { t(l, al === "r" ? xx + w - 4 : al === "c" ? xx + w / 2 : xx + 4, q + 11, {s: 8, b: true, c: WHITE, a: al === "r" ? "right" : al === "c" ? "center" : "left"}); xx += w; });
+  q += 16;
+  const RH = 14.5;
+  const secT = l => { q += 6; t(l, TX + 4, q + 9, {s: 8.5, b: true, c: NAVY}); doc.setDrawColor(...NAVY); doc.setLineWidth(0.8); doc.line(TX, q + 12, TX + TWd, q + 12); q += 14; };
+  const zeile = (cells, o = {}) => { if (o.fill) box(TX, q, TWd, RH, o.fill); xx = TX;
+    c2.forEach(([l, w, al], j) => { const v = cells[j]; if (v !== undefined && v !== "") t(v, al === "r" ? xx + w - 4 : al === "c" ? xx + w / 2 : xx + 4, q + 10, {s: 8, b: o.b || j === 4, c: o.c || (j === 1 ? (v === "frei" ? [30, 122, 60] : [179, 38, 30]) : INK), a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 8}); xx += w; });
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.4); doc.line(TX, q + RH, TX + TWd, q + RH); q += RH; };
+  secT("Zeitbezüge und Zulagen");
+  if (AB.zeilen.length) AB.zeilen.forEach(r => zeile([r.l, r.kz === "frei" ? "frei" : "pflichtig", de(r.anz) + " " + r.einh, de(r.satz), de(r.betrag)]));
+  else zeile(["keine Zulagen in diesem Monat", "", "", "", ""], {c: GREY});
+  secT("Bruttosummen");
+  zeile(["Gesamtbrutto (Zulagen)", "", "", "", de(AB.brutto)], {b: true, fill: PALE}); zeile(["davon steuerfrei", "", "", "", de(AB.frei)]); zeile(["Steuerbrutto (steuerpflichtig)", "", "", "", de(AB.pfl)], {b: true});
+  secT("Gesetzliche Abzüge" + (AB.Q.genau ? "" : " (Schätzung)"));
+  const gq = AB.Q.genau;
+  zeile(["Lohnsteuer" + (gq ? "" : " (" + nf(AB.Q.lst) + " % vom Steuerbrutto)"), "", "", "", de(-AB.lst)]); zeile(["Kirchensteuer" + (gq ? " (" + nf(AB.Q.P.kist ? AB.Q.P.kistLand : 0) + " %, mit Kinderfreibeträgen)" : " (" + nf(AB.Q.kist) + " % der Lohnsteuer)"), "", "", "", de(-AB.kist)]);
+  zeile(["Solidaritätszuschlag" + (gq ? "" : " (" + nf(AB.Q.soli) + " % der Lohnsteuer)"), "", "", "", de(-AB.soli)]); zeile(["Abzüge gesamt", "", "", "", de(-AB.abz)], {b: true});
+  secT("Auszahlung");
+  zeile(["Zulagen netto", "", "", "", de(AB.netto) + " €"], {b: true, fill: NAVY, c: WHITE});
+  // Erläuterung rechts
+  const ex = TX + TWd + 22, ew = W - M - ex; let ey = 128;
+  t("So wird gerechnet", ex, ey, {s: 9.5, b: true, c: NAVY}); ey += 6;
+  const ln = ["Steuerfrei (§ 3b EStG): DuZ für Sonntag, Feiertag und Nacht.", "Steuerfrei (§ 3 Nr. 13 EStG): Tagegeld.",
+    "Steuerpflichtig: DuZ Samstag, Sonntagssatz am 24./31.12. 12-14 Uhr und Samstag vor Ostern/Pfingsten." ,
+    AB.Q.dwzFrei ? "Zulage wechselnde Zeiten: in den Einstellungen auf steuerfrei gestellt." : "Steuerpflichtig: Zulage für Dienst zu wechselnden Zeiten (BFH VI R 20/16).",
+    ...(AB.Q.genau ? ["Lohnsteuer genau nach § 32a EStG / Lohnsteuer-Programmablaufplan: Steuer auf Gehalt + steuerpflichtige Zulagen minus Steuer auf das Gehalt allein.",
+      stText(AB.Q) + ".", "Kirchensteuer und Soli mit Kinderfreibeträgen, wie bei der Bezügestelle."]
+      : ["Lohnsteuer = Steuerbrutto x Grenzsteuersatz (" + nf(AB.Q.lst) + " %).", "Kirchensteuer = " + nf(AB.Q.kist) + " % der Lohnsteuer, Soli = " + nf(AB.Q.soli) + " %."]),
+    "Beamte: keine Renten-, Kranken-, Pflege- oder Arbeitslosenversicherung.", "Sätze ändern: App > Einstellungen > Steuer auf Zulagen.",
+    "Zur Kontrolle. Verbindlich ist die Bezügemitteilung."];
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.8);
+  ln.forEach(l => { doc.splitTextToSize(A(l), ew).forEach((s2, k) => { ey += 10.5; t((k ? "  " : "- ") + s2, ex, ey, {s: 7.8}); }); ey += 3; });
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Seite 2 von 2", W - M, H - 10, {s: 6.3, c: GREY, a: "right"});
   const fn = "Zulagen " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
@@ -1161,11 +1447,11 @@ function makeZuPdf(y) {
     doc.setLineWidth(0.6); doc.line(xx, y0 + 38, xx + hw, y0 + 38); t("Ort, Datum", xx, y0 + 47, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 47, {s: 6.5, c: GREY});
     doc.line(xx, y0 + 88, xx + hw, y0 + 88); t("Unterschrift", xx, y0 + 97, {s: 6.5, c: GREY}); });
   const n = new Date();
-  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App · Schätzung zur Kontrolle, verbindlich ist die Personalstelle.", M, 820, {s: 6.5, c: GREY});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Schätzung zur Kontrolle, verbindlich ist die Personalstelle.", M, 820, {s: 6.5, c: GREY});
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+window.__az = {makeAbrPdf, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;
