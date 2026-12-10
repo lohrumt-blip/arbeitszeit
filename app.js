@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_STAND = "10.12.2026 · Art leer wählbar";
+const APP_STAND = "10.12.2026 · Dienstpaare im ganzen Monat";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -37,6 +37,21 @@ function hasData(md) {
 // Netto/Ist von Hand (wie Excel Spalte V/W, Schalter Einstellungen C135): calc.js bleibt unverändert,
 // das Tagesergebnis wird danach überschrieben. Netto von Hand zählt bei Dienst/AD/B auch als Ist (+ Korrektur),
 // Ist von Hand ersetzt das Ist ganz. Tagegeld, Nacht und DuZ bleiben aus den Uhrzeiten.
+// Dienstpaare nach § 17a EZulV: „Anfangsuhrzeiten zweier Dienste“ im Kalendermonat – die Dienste müssen nicht
+// aufeinander folgen. Zusätzlich zur bisherigen Zählung (calc.js, wie Excel) wird geprüft, wie viele Paare sich aus allen
+// Dienstbeginnen des Monats bilden lassen: die k frühesten mit den k spätesten (Excel-Hilfsspalte AY). Der höhere Wert gilt.
+const dienstpaareOrig = window.dienstpaare;
+window.dienstpaare = function (starts, set) {
+  const alt = dienstpaareOrig(starts, set);
+  const s = starts.slice().sort((a, b) => a - b), n = s.length;
+  let best = 0;
+  for (let k = 1; k <= Math.floor(n / 2); k++) {
+    let ok = true;
+    for (let i = 0; i < k; i++) { const d = Math.round((s[n - k + i] - s[i]) * 1e4) / 1e4; if (d < set.wzMin || d > set.wzMax) { ok = false; break; } }
+    if (ok) best = k;
+  }
+  return Math.max(alt, best);
+};
 let curOV = null;
 const manVal = v => { if (v === undefined || v === null || String(v).trim() === "") return null; const n = num(v); return isNaN(n) ? null : n; };
 const manOn = () => setting("set_manni") === "Ja";
