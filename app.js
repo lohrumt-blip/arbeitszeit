@@ -14,7 +14,7 @@ const LS = "arbeitszeit.app.v1";
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
 Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0",
-  set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: ""});
+  set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25"});
 try { const raw = localStorage.getItem(LS); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
 if (!state.years) state.years = {};
 const now = new Date();
@@ -46,11 +46,16 @@ window.rechneTag = function (d, inp, set) {
   if (!o) return r;
   const art = inp.art || "Dienst";
   let plus = num(inp.plus); if (isNaN(plus)) plus = 0;
-  if (o.n !== null) {
-    r.netto = o.n; r.hatZeit = true;
-    if (art === "Dienst" || art === "AD" || art === "B") r.ist = o.n + plus;
-    if (set.weRegel && frei(d, set) && art !== "DA" && art !== "F" && art !== "Freizeitausgleich") r.soll = Math.min(set.regel, o.n);
-  }
+  // fester Wert nur für normale Dienste: länger als „fest bis“ (aus den Zeiten) = voll aus den Zeiten
+  const bis = manVal(setting("set_nfestbis"));
+  // (und kürzere Dienste als der feste Wert bleiben, wie sie sind)
+  const nz = Math.round(r.netto * 1e4) / 1e4;
+  const nUse = o.fest && bis !== null && (nz > bis || nz < o.n) ? null : o.n;
+  if (nUse !== null) {
+    r.netto = nUse; r.hatZeit = true;
+    if (art === "Dienst" || art === "AD" || art === "B") r.ist = nUse + plus;
+    if (set.weRegel && frei(d, set) && art !== "DA" && art !== "F" && art !== "Freizeitausgleich") r.soll = Math.min(set.regel, nUse);
+  } else if (o.fest) o.festAus = true;
   if (o.i !== null) r.ist = o.i;
   r.saldo = r.ist - r.soll;
   return r;
@@ -82,9 +87,9 @@ function calcMonth(y, m, depth) {
     INPUTS.forEach(f => vals["r" + t + "_" + f] = d[f] === undefined ? "" : String(d[f]));
   }
   const out = {}, sty = {};
-  curOV = {}; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
+  const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
   let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; }
-  const r = {S, out, sty, carry};
+  const r = {S, out, sty, carry, ov: ovMap};
   memo.set(k, r);
   return r;
 }
@@ -305,8 +310,8 @@ function fillDay(keepInputs) {
     $("nman").value = d.nman || ""; $("iman").value = d.iman || "";
   }
   $("manSec").hidden = !manOn();
-  const ov = dayOV(d);
-  $("nman").placeholder = ov && ov.fest ? "fest " + String(setting("set_nfest")).replace(".", ",") : "automatisch";
+  let ov = calcMonth(cur.y, cur.m).ov[t]; ov = ov ? Object.assign({}, ov) : null;
+  $("nman").placeholder = ov && ov.fest && !ov.festAus ? "fest " + String(setting("set_nfest")).replace(".", ",") : "automatisch";
   const zw = !!(d.b2 || d.e2) || !$("zweit").hidden && keepInputs;
   $("zweit").hidden = !zw; $("zweitBtn").hidden = zw;
   // Hinweise
@@ -325,6 +330,7 @@ function fillDay(keepInputs) {
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
   const mk = (v, on) => on ? v + (ov && ov.fest ? " (fest)" : " ✎") : v;
+  if (ov && ov.fest && ov.festAus) { ov.n = null; ov.fest = false; if (ov.i === null) ov = null; }
   $("dRes").innerHTML = [["Netto", mk(out[p + "netto"] || "–", ov && ov.n !== null)], ["Soll", out[p + "soll"] || "0"], ["Ist", mk(out[p + "ist"] || "0", ov && (ov.i !== null || ov.n !== null))],
     ["Saldo", `<span class="${sal[0] === "+" ? "pos" : sal[0] === "-" ? "neg" : ""}">${esc(sal.replace("-", "−"))}</span>`],
     ["Nacht 20–6", out[p + "nacht"] || "–"], ["DuZ €", out[p + "duz"] || "–"], ["Tagegeld €", out[p + "tg"] || "–"], ["Pause", (d.pause && d.pause !== "0") ? d.pause + " Min." : "–"]]
@@ -418,7 +424,7 @@ const GROUPS = [
   ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
-  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für jeden Diensttag (Std.)", "z. B. 8,2 · gilt für alle Tage mit Uhrzeiten · leer = aus den Zeiten"]]],
+  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
   ["Pausen und Zusatzurlaub", [["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Tage (z. B. Alter)", "§ 12 Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
