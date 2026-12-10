@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.18";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Art frei, Wochenende : F-Tage";
+const APP_VERSION = "Version 1.19";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Art frei, Wochenende : F-Tage, Ausfüllhilfe";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
