@@ -117,7 +117,7 @@ button{cursor:pointer}
 .tin .x{border:0;background:none;color:var(--mute);font-size:18px;width:34px;height:44px;flex:none}
 .tin input::-webkit-calendar-picker-indicator{display:none}
 .presets{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
-.presets button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-size:15px;font-weight:600;white-space:nowrap}
+.presets button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-size:15px;font-weight:600;white-space:nowrap}
 .note{font-size:13px;color:var(--mute);margin-top:6px}
 .note.warn{color:var(--acc);font-weight:600}
 .fld{display:block;margin-bottom:10px}
@@ -180,6 +180,7 @@ button{cursor:pointer}
 <nav class="bar"><div class="row">
   <button class="btn" id="setBtn" aria-label="Einstellungen">⚙︎</button>
   <button class="btn" id="yearBtn">Jahr</button>
+  <button class="btn" id="zulBtn">Zulagen</button>
   <button class="btn pri" id="pdfBtn">PDF senden</button>
 </div></nav>
 
@@ -202,6 +203,7 @@ button{cursor:pointer}
           <div class="tf"><label for="e1">Ende</label><div class="tin"><input type="time" id="e1"><button class="x" data-clr="e1" aria-label="Ende löschen">✕</button></div></div>
         </div>
         <div class="presets" id="presets"></div>
+        <p class="note" style="margin:2px 0 0">Gespeicherte Zeiten: antippen = übernehmen · lange drücken = löschen. Neue Zeiten werden automatisch gespeichert.</p>
         <div class="note" id="mid1"></div>
         <div id="zweit" hidden>
           <h3 style="margin-top:12px">Zweiter Dienst am selben Tag</h3>
@@ -275,6 +277,15 @@ button{cursor:pointer}
   </div>
 </section>
 
+<!-- Zulagen -->
+<section class="sheet" id="zulS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><button class="btn ghost small" id="zPrev" aria-label="Vormonat">‹</button><h2 id="zTitle">Zulagen</h2><button class="btn ghost small" id="zNext" aria-label="Nächster Monat">›</button><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb" id="zBody"></div>
+  </div>
+</section>
+
 <!-- Einstellungen -->
 <section class="sheet" id="setS" aria-modal="true" role="dialog">
   <div class="bd" data-close></div>
@@ -288,8 +299,8 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261210d"></script>
-<script src="jspdf.umd.min.js?v=20261210d"></script>
-<script src="app.js?v=20261210d"></script>
+<script src="calc.js?v=20261210g"></script>
+<script src="jspdf.umd.min.js?v=20261210g"></script>
+<script src="app.js?v=20261210g"></script>
 </body>
 </html>

@@ -5,17 +5,17 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad2 = n => (n < 10 ? "0" : "") + n;
 const mkey = (y, m) => y + "-" + pad2(m);
-const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["Freizeitausgleich","Freizeit­ausgleich"]];
+const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["Freizeitausgleich","Freizeit­ausgleich"],["Mobiles Arbeiten","Mobiles Arbeiten"]];
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_STAND = "10.12.2026 · Dienstpaare im ganzen Monat";
+const APP_STAND = "10.12.2026 · Zulagen-Blatt";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
 Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0",
-  set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25"});
+  set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
 try { const raw = localStorage.getItem(LS); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
 if (!state.years) state.years = {};
 const now = new Date();
@@ -56,12 +56,20 @@ let curOV = null;
 const manVal = v => { if (v === undefined || v === null || String(v).trim() === "") return null; const n = num(v); return isNaN(n) ? null : n; };
 const manOn = () => setting("set_manni") === "Ja";
 const rechneTagOrig = window.rechneTag;
-window.rechneTag = function (d, inp, set) {
+const tagMitExtras = function (d, inp, set) {
   const r = rechneTagOrig(d, inp, set);
-  const o = curOV && curOV[d.getDate()];
-  if (!o) return r;
   const art = inp.art || "Dienst";
   let plus = num(inp.plus); if (isNaN(plus)) plus = 0;
+  // Mobiles Arbeiten ohne Uhrzeiten (wie Excel MobilStd/MobilPause): 8,5 Std. minus Pause; ohne gewählte Pause
+  // gilt die Pause aus ⚙︎ (30 Min.) → 8,0 Std.; mit Uhrzeiten wie Büro aus den Zeiten
+  const mob = manVal(setting("set_mobil"));
+  const mobTag = art === "Mobiles Arbeiten" && !r.hatZeit && mob !== null;
+  if (mobTag) {
+    let pz = num(inp.pause); if (isNaN(pz) || pz <= 0) { pz = manVal(setting("set_mobilpause")); if (pz === null) pz = 0; }
+    r.netto = Math.max(0, mob - pz / 60); r.hatZeit = true; r.ist = r.netto + plus; r.saldo = r.ist - r.soll;
+  }
+  const o = curOV && curOV[d.getDate()];
+  if (!o) return r;
   // fester Wert nur für normale Dienste: länger als „fest bis“ (aus den Zeiten) = voll aus den Zeiten
   const bis = manVal(setting("set_nfestbis"));
   // (und kürzere Dienste als der feste Wert bleiben, wie sie sind)
@@ -69,7 +77,7 @@ window.rechneTag = function (d, inp, set) {
   const nUse = o.fest && bis !== null && (nz > bis || nz < o.n) ? null : o.n;
   if (nUse !== null) {
     r.netto = nUse; r.hatZeit = true;
-    if (art === "Dienst" || art === "AD" || art === "B") r.ist = nUse + plus;
+    if (art === "Dienst" || art === "AD" || art === "B" || mobTag) r.ist = nUse + plus;
     if (set.weRegel && frei(d, set) && art !== "DA" && art !== "F" && art !== "Freizeitausgleich") r.soll = Math.min(set.regel, nUse);
   } else if (o.fest) o.festAus = true;
   if (o.i !== null) r.ist = o.i;
@@ -87,6 +95,28 @@ function dayOV(d) {
   if (f !== null && hasTimes(d) && isDienstArt(d.art) && (!o || o.n === null)) return {n: f, i: o ? o.i : null, fest: true};
   return o;
 }
+// Für das Zulagen-Blatt: Tagesergebnis merken und die DuZ-Stunden wie in calc.js nach Art aufteilen
+// (Sonn-/Feiertag, Samstag, Nacht – entspricht Excel Spalte R, S, T)
+let curDet = null;
+window.rechneTag = function (d, inp, set) {
+  const r = tagMitExtras(d, inp, set);
+  if (curDet) curDet[d.getDate()] = Object.assign({}, r, duzTeile(d, inp, set), {art: inp.art});
+  return r;
+};
+function duzTeile(d, inp, set) {
+  const sch = [];
+  [[inp.b1, inp.e1], [inp.b2, inp.e2]].forEach(p => { const b = zeit(p[0]), e = zeit(p[1]); if (!isNaN(b) && !isNaN(e)) sch.push([b, e <= b ? e + 24 : e]); });
+  let sf = 0, sa = 0, nd = 0; const d2 = plusTage(d, 1);
+  sch.forEach(([s, e]) => {
+    [[d, 0], [d2, 24]].forEach(([dd, o]) => {
+      const tt = typ(dd, set), X = sonder(dd);
+      if (tt === 3) sf += ov(s, e, o, o + 24); else if (X) sf += ov(s, e, o + set.sonderAb, o + 24);
+      if (tt === 2 && !X) sa += ov(s, e, o + set.saAb, o + 20);
+      if (tt < 3) { nd += ov(s, e, o, o + 6); if (!X) nd += ov(s, e, o + 20, o + 24); }
+    });
+  });
+  return {sf, sa, nd, sch};
+}
 const memo = new Map();
 function calcMonth(y, m, depth) {
   const k = mkey(y, m);
@@ -103,9 +133,10 @@ function calcMonth(y, m, depth) {
     INPUTS.forEach(f => vals["r" + t + "_" + f] = d[f] === undefined ? "" : String(d[f]));
   }
   const out = {}, sty = {};
+  const det = {}; curDet = det;
   const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
-  let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; }
-  const r = {S, out, sty, carry, ov: ovMap};
+  let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; }
+  const r = {S, out, sty, carry, ov: ovMap, det};
   memo.set(k, r);
   return r;
 }
@@ -134,6 +165,15 @@ function carryFor(y, m, depth) {
   else { const p = calcMonth(y, m - 1, depth).S; auto = {ue: p.ueber, nvor: p.nUeb, zuvor: p.zuUeb}; src = "aus " + MONATE_ANZ[m - 2]; }
   const pick = n => isSet(c[n]) ? num(c[n]) : auto[n];
   return {ue: pick("ue"), nvor: pick("nvor"), zuvor: pick("zuvor"), auto, src, manual: {ue: isSet(c.ue), nvor: isSet(c.nvor), zuvor: isSet(c.zuvor)}};
+}
+// Daten (TT.MM.) aller Tage eines Jahres mit diesem Termin, wie Blatt „Termine“ / Jahresübersicht ab Zeile 48
+function terminDaten(y, n) {
+  const out = [];
+  for (let m = 1; m <= 12; m++) {
+    const md = state.months[mkey(y, m)]; if (!md || !md.days) continue;
+    Object.keys(md.days).map(Number).sort((a, b) => a - b).forEach(t => { const d = md.days[t]; if (d && d.termin === n && t <= new Date(y, m, 0).getDate()) out.push(pad2(t) + "." + pad2(m) + "."); });
+  }
+  return out;
 }
 // Jahreswerte wie Blatt „Jahresübersicht“ (Zeilen 4–5, 21–29) und „Termine“
 function calcYear(y, depth, bis) {
@@ -165,7 +205,7 @@ function calcYear(y, depth, bis) {
     stand = ende; vorZu = zu;
   });
   const tm = [["Sport", "set_tsport"], ["Schießen", "set_tschiess"], ["Schießtest", "set_ttest"], ["Einsatztraining", "set_tetr"]]
-    .map(([n, s]) => { const done = sum(S => S.termin[n]); const soll = g(s); return {n, soll, done, offen: Math.max(0, soll - done)}; });
+    .map(([n, s]) => { const done = sum(S => S.termin[n]); const soll = g(s); return {n, soll, done, offen: Math.max(0, soll - done), daten: terminDaten(y, n)}; });
   const r = {ms, yi, ueber: ms[bis - 1].S.ueber, saldo: sum(S => S.saldo), soll: sum(S => S.soll), ist: sum(S => S.ist), nacht: sum(S => S.nacht),
     n06: sum(S => S.n06), duz: sum(S => S.duz), tg: sum(S => S.tg), tgTage: sum(S => S.tgTage), dwz: sum(S => S.dwz), gesamt: sum(S => S.gesamt),
     krank: sum(S => S.krank), da: sum(S => S.da), f: sum(S => S.f), pause: sum(S => S.pauseAnr), erfuellt: ms.filter(x => x.S.ok).length,
@@ -342,12 +382,8 @@ function fillDay(keepInputs) {
     else if (!!d[b] !== !!d[e]) m.push((d[b] ? "Ende" : "Beginn") + s + " fehlt noch.");
   });
   $("mid1").textContent = m.join(" "); $("mid1").className = "note" + (m.some(x => x.includes("fehlt")) ? " warn" : "");
-  // Vorschläge aus dem Monat
-  const md = monthData(cur.y, cur.m), seen = new Map();
-  Object.keys(md.days).forEach(k => { const x = md.days[k]; if (x && x.b1 && x.e1) { const key = x.b1 + "–" + x.e1; seen.set(key, (seen.get(key) || 0) + 1); } });
-  const pre = [...seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
-  ["06:00–14:00", "14:00–22:00", "22:00–06:00", "07:00–15:12"].forEach(x => { if (pre.length < 6 && !pre.includes(x)) pre.push(x); });
-  $("presets").innerHTML = pre.map(x => `<button data-p="${esc(x)}">${esc(x)}</button>`).join("");
+  // Gespeicherte Dienstzeiten (für alle Monate, nach Uhrzeit sortiert; lange drücken = löschen)
+  $("presets").innerHTML = zeitenListe().map(x => `<button data-p="${esc(x)}">${esc(x)}</button>`).join("");
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
   const mk = (v, on) => on ? v + (ov && ov.fest ? " (fest)" : " ✎") : v;
@@ -361,7 +397,37 @@ function fillDay(keepInputs) {
   $("dGo").textContent = t < tage ? "Nächster Tag ›" : "Fertig";
   $("dNext").disabled = t >= tage;
 }
-["b1", "e1", "b2", "e2"].forEach(f => $(f).addEventListener("change", () => setField(f, $(f).value)));
+// ---------- Gespeicherte Dienstzeiten (state.settings._zeiten, auch in der Sicherung)
+function zeitenListe() {
+  let z = state.settings._zeiten;
+  if (!Array.isArray(z)) { // einmalig: Vorgaben + alle bisher eingetragenen Zeiten
+    const set = new Set(["06:00–14:00", "14:00–22:00", "22:00–06:00"]);
+    Object.values(state.months).forEach(md => Object.values(md.days || {}).forEach(x => { if (x && x.b1 && x.e1) set.add(x.b1 + "–" + x.e1); if (x && x.b2 && x.e2) set.add(x.b2 + "–" + x.e2); }));
+    z = state.settings._zeiten = [...set];
+  }
+  return z.slice().sort();
+}
+function zeitMerken(b, e) {
+  if (!b || !e) return; const k = b + "–" + e, z = zeitenListe();
+  if (!z.includes(k)) { state.settings._zeiten = z.concat(k).sort(); state.settingsT = Date.now(); persist("settings"); }
+}
+function zeitLoeschen(k) {
+  state.settings._zeiten = zeitenListe().filter(x => x !== k); state.settingsT = Date.now(); persist("settings"); fillDay(true); toast("Zeit " + k + " entfernt.");
+}
+{ // lange drücken (0,6 s) auf eine Zeit = löschen
+  let lp = null, lpDone = false;
+  const start = e => { const b = e.target.closest("[data-p]"); if (!b) return; lpDone = false; clearTimeout(lp);
+    lp = setTimeout(() => { lpDone = true; if (navigator.vibrate) navigator.vibrate(30); confirmDlg("Gespeicherte Zeit " + b.dataset.p + " aus der Liste löschen? Eingetragene Tage bleiben, wie sie sind.", "Löschen", () => zeitLoeschen(b.dataset.p)); }, 600); };
+  const stop = () => clearTimeout(lp);
+  $("presets").addEventListener("touchstart", start, {passive: true}); $("presets").addEventListener("mousedown", start);
+  ["touchend", "touchmove", "touchcancel", "mouseup", "mouseleave"].forEach(ev => $("presets").addEventListener(ev, stop, {passive: true}));
+  $("presets").addEventListener("contextmenu", e => { if (e.target.closest("[data-p]")) e.preventDefault(); });
+  $("presets").addEventListener("click", e => { if (lpDone) { e.stopPropagation(); e.preventDefault(); lpDone = false; } }, true);
+}
+["b1", "e1", "b2", "e2"].forEach(f => $(f).addEventListener("change", () => {
+  setField(f, $(f).value);
+  const d = dayRec(false); zeitMerken(d.b1, d.e1); zeitMerken(d.b2, d.e2); fillDay(true);
+}));
 $("dBody").addEventListener("click", e => {
   const c = e.target.closest("[data-clr]"); if (c) { $(c.dataset.clr).value = ""; setField(c.dataset.clr, ""); }
   const p = e.target.closest("[data-p]");
@@ -445,7 +511,7 @@ const GROUPS = [
   ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
-  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
+  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
   ["Pausen und Zusatzurlaub", [["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Tage (z. B. Alter)", "§ 12 Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
@@ -468,7 +534,7 @@ function fillSettings() {
   $("setBody").innerHTML = h;
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    state.settings = {name: state.settings.name || ""}; state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    state.settings = {name: state.settings.name || "", _zeiten: state.settings._zeiten}; state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
@@ -506,7 +572,7 @@ function fillYear() {
     <div class="zrow"><span>Übertrag Abs. 1 ins Folgejahr (Std.)</span><b>${de(Y.zu.af)}</b></div>
     <div class="zrow"><span>Übertrag Abs. 2 ins Folgejahr (Std.)</span><b>${de(Y.zu.t29)}</b></div>
     <p class="note">Schätzung zur Kontrolle. Verbindlich ist die Personalstelle.</p></div>`;
-  h += `<div class="sec"><h3>Termine ${y}</h3>${Y.tm.map(t => `<div style="padding:6px 0"><div class="zrow" style="border:0;padding:0"><span>${t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n}</span><b>${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen + " offen" : " ✔"}</b></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div></div>`).join("")}
+  h += `<div class="sec"><h3>Termine ${y}</h3>${Y.tm.map(t => `<div style="padding:6px 0"><div class="zrow" style="border:0;padding:0"><span>${t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n}</span><b>${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen + " offen" : " ✔"}</b></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div><div class="note" style="margin-top:4px">${t.daten.length ? "am " + esc(t.daten.join(", ")) : "noch kein Datum"}</div></div>`).join("")}
     <p class="note">Gezählt wird das Feld „Termin“ an den Tagen.</p></div>`;
   h += `<div class="sec"><h3>Monate (antippen zum Öffnen)</h3><div class="mrow hd"><span>Monat</span><span>Saldo</span><span>Überst.</span><span>Ü Nacht</span><span>Zulagen €</span></div>` +
     Y.ms.map((x, i) => `<button class="mrow${y === cur.y && i + 1 === cur.m ? " cur" : ""}" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}</span><span>${deS(x.S.saldo)}</span><span>${deS(x.S.ueber)}</span><span>${de(x.S.nUeb)}</span><span>${de(x.S.gesamt)}</span></button>`).join("") + `</div>
@@ -766,18 +832,155 @@ function makeYearPdf(y) {
   // Kästen unten
   const by = yh - 14 * rh - 22, bwid = (W - 2 * M - 30) / 4;
   const box = (i, title, lines) => { const bx = M + i * (bwid + 10); txt(title, bx, by, 8.5, true, DARK);
-    lines.forEach(([l, v, b], j) => { txt(l, bx, by - 14 - j * 12, 7, !!b, [0, 0, 0], "left", bwid - 60); txt(A(v), bx + bwid, by - 14 - j * 12, 7, true, [0, 0, 0], "right", 58); }); };
+    lines.forEach(([l, v, b], j) => { txt(l, bx, by - 14 - j * 12, 7, !!b, [0, 0, 0], "left", v ? bwid - 60 : bwid); txt(A(v), bx + bwid, by - 14 - j * 12, 7, true, [0, 0, 0], "right", 58); }); };
   box(0, "Überträge aus dem Vorjahr", [["Überstunden", fmtS(Y.yi.ue)], ["Nachtstd.-Übertrag (Zulage)", f1(Y.yi.nvor)], ["Zusatzurlaub Ü Abs. 1 (Std.)", f1(Y.yi.zu1)], ["Zusatzurlaub Ü Abs. 2 (Std.)", f1(Y.yi.zu2)], ["Resturlaub (Tage)", nf(Y.yi.rest)]]);
   box(1, "Urlaub " + y, urlaubLines(Y, y).map(([l, v, b]) => [l.replace("−", "-").replace(/„|“/g, '"'), v, b]));
   box(2, "Zusatzurlaub § 12 EUrlV", [["Tage aus Abs. 1 (Wechseldienst)", nf(Y.zu.t25)], ["Nachtstd. für Abs. 2 (inkl. Vorjahr)", f1(Y.zu.t26)], ["Tage aus Abs. 2 (inkl. Abs. 4)", nf(Y.zu.t27)], ["Zusatzurlaub gesamt (Tage)", nf(Y.zu.t28), 1], ["Übertrag Abs. 2 ins Folgejahr", f1(Y.zu.t29)]]);
-  box(3, "Termine " + y, Y.tm.map(t => [t.n + " (Soll " + nf(t.soll) + ")", t.done + (t.offen ? " · " + t.offen + " offen" : " erledigt")]));
+  box(3, "Termine " + y + " mit Datum", Y.tm.flatMap(t => {
+    const l = [[t.n + " (Soll " + nf(t.soll) + ")", t.done + (t.offen ? " · " + t.offen + " offen" : " erledigt"), 1]];
+    for (let i = 0; i < t.daten.length; i += 6) l.push(["   " + t.daten.slice(i, i + 6).join("  "), ""]);
+    if (!t.daten.length) l.push(["   noch kein Datum", ""]);
+    return l;
+  }));
   const n = new Date();
   txt("Zusatzurlaub: Schätzung zur Kontrolle, verbindlich ist die Personalstelle. Ins nächste Jahr höchstens 40 Überstunden (§ 7 Abs. 4 AZV).", M, 18, 6, false, GREY);
   txt("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, 18, 6, false, GREY, "right");
   const fn = "Jahresübersicht " + y + (setting("name") ? " " + setting("name").replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {calcMonth, calcYear, makePdf, makeYearPdf, state: () => state, persist};
+
+// ---------- Zulagen-Blatt: alle Zulagen eines Monats aufgeschlüsselt (wie Excel-Blatt „Zulagen“)
+function zulData(y, m) {
+  const {S, det, carry} = calcMonth(y, m), set = S.set;
+  const WT2 = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], md = monthData(y, m);
+  const tage = [];
+  for (let t = 1; t <= S.tage; t++) {
+    const r = det[t]; if (!r) continue;
+    if (!(r.nacht > 0 || r.duz > 0 || r.tg > 0 || r.we)) continue;
+    const e = md.days[t] || {}, dt = new Date(y, m - 1, t);
+    tage.push({t, datum: WT2[dt.getDay()] + " " + pad2(t) + "." + pad2(m) + ".", art: artName(e.art || "Dienst"),
+      zeit: [e.b1 && e.e1 ? e.b1 + "–" + e.e1 : "", e.b2 && e.e2 ? e.b2 + "–" + e.e2 : ""].filter(Boolean).join(" + "),
+      nacht: r.nacht, n06: r.n06, sf: r.sf, sa: r.sa, nd: r.nd, duz: r.duz, tg: r.tg, we: r.we});
+  }
+  const sum = k => tage.reduce((a, x) => a + x[k], 0);
+  const duzStd = S.duzStd, duzRoh = sum("duz"), duzAus = duzStd <= set.duzMin;
+  const ok = S.ok, basis = set.nVor + (ok ? S.nacht : 0), maxStd = set.dwzSatz > 0 ? set.dwzMax / set.dwzSatz : 0;
+  const bezahlt = set.dwzAn ? Math.min(basis, maxStd) : 0;
+  const dwz = {an: set.dwzAn, ok, paare: S.paare, paareSoll: set.paare, nacht: S.nacht, nachtMin: set.dwzNacht, vor: set.nVor, basis, maxStd, bezahlt,
+    grund: bezahlt * set.dwzSatz, n06: S.n06, erh: set.dwzAn && ok ? S.n06 * set.dwzErh : 0, we: S.we, zus: set.dwzAn && ok && S.we >= 3 ? set.dwzZus : 0,
+    summe: S.dwz, ueb: S.nUeb};
+  const saetze = [["DuZ Sonn- und Feiertag", de(set.sf) + " €/Std."], ["DuZ Samstag (ab " + nf(set.saAb) + " bis 20 Uhr)", de(set.sa) + " €/Std."],
+    ["DuZ Nacht Mo–Sa (20–6 Uhr)", de(set.nacht) + " €/Std."], ["DuZ nur bei mehr als", nf(set.duzMin) + " Std./Monat"],
+    ["Tagegeld", de(set.tgSatz) + " €/Tag"], ["Tagegeld ab Außendienst mehr als", nf(set.tgMin) + " Std. (Dienstzeit − " + nf(set.ruest) + " Std. Rüstzeit)"],
+    ["Grundbetrag je Nachtstd. 20–6 Uhr", de(set.dwzSatz) + " € (höchstens " + de(set.dwzMax) + " €/Monat)"], ["Erhöhung je Std. 0–6 Uhr", de(set.dwzErh) + " €"],
+    ["Zuschlag ab 3 Diensten Sa/So/Feiertag", de(set.dwzZus) + " €/Monat"], ["Voraussetzung Wechseldienst", nf(set.paare) + " Dienstpaare (" + nf(set.wzMin) + "–" + nf(set.wzMax) + " Std.) und " + nf(set.dwzNacht) + " Nachtstd."]];
+  return {S, set, tage, saetze, dwz, duz: {sf: sum("sf"), sa: sum("sa"), nd: sum("nd"), std: duzStd, roh: duzRoh, aus: duzAus, betrag: S.duz},
+    tg: {tage: S.tgTage, satz: set.tgSatz, betrag: S.tg}, gesamt: S.gesamt, carry};
+}
+let zY = 0, zM = 0;
+function fillZul() {
+  const Z = zulData(zY, zM), D = Z.dwz, set = Z.set;
+  $("zTitle").textContent = "Zulagen " + MONATE_ANZ[zM - 1] + " " + zY;
+  const tiles = [["DuZ (€)", de(Z.duz.betrag)], ["Zulage wechs. Zeiten (€)", de(D.summe)], ["Tagegeld (€)", de(Z.tg.betrag)], ["Gesamt (€)", de(Z.gesamt), 1]];
+  const zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
+  let h = `<div class="sums">${tiles.map(([l, v, hl]) => `<div class="${hl ? "hl" : ""}"><span class="lbl">${l}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+  h += `<div class="sec" style="margin-top:12px"><h3>Zulage für Dienst zu wechselnden Zeiten</h3>` +
+    zr("Dienstpaare (" + nf(set.wzMin) + "–" + nf(set.wzMax) + " Std.)", D.paare + " von " + nf(D.paareSoll) + (D.paare >= D.paareSoll ? " ✔" : " ✘")) +
+    zr("Nachtstunden 20–6 Uhr", de(D.nacht) + " (mind. " + nf(D.nachtMin) + ")" + (D.nacht >= D.nachtMin ? " ✔" : " ✘")) +
+    zr("Voraussetzung erfüllt", D.ok ? "ja" : "nein", 1) +
+    zr("Nachtstunden dieser Monat", D.ok ? de(D.nacht) : "0,00 (nicht erfüllt)") + zr("+ Übertrag aus " + (zM === 1 ? "Vorjahr" : MONATE_ANZ[zM - 2]), de(D.vor)) +
+    zr("= Nachtstunden zum Bezahlen", de(D.basis)) + zr("davon bezahlt (höchstens " + nf(D.maxStd) + " Std.)", de(D.bezahlt)) +
+    zr(de(D.bezahlt) + " Std. × " + de(set.dwzSatz) + " € Grundbetrag", de(D.grund) + " €") +
+    zr(de(D.n06) + " Std. 0–6 Uhr × " + de(set.dwzErh) + " € Erhöhung", de(D.erh) + " €" + (D.ok ? "" : " (nicht erfüllt)")) +
+    zr(D.we + " Dienste Sa/So/Feiertag (ab 3: " + de(set.dwzZus) + " €)", de(D.zus) + " €") +
+    zr("= Zulage wechselnde Zeiten", de(D.summe) + " €", 1) + zr("Übertrag Nachtstd. in den " + (zM === 12 ? "Januar" : MONATE_ANZ[zM]), de(D.ueb)) +
+    (D.an ? "" : `<p class="note">Zulage ist in ⚙︎ ausgeschaltet.</p>`) + `</div>`;
+  h += `<div class="sec"><h3>DuZ – Dienst zu ungünstigen Zeiten</h3>` +
+    zr(de(Z.duz.sf) + " Std. Sonn-/Feiertag × " + de(set.sf) + " €", de(Z.duz.sf * set.sf) + " €") +
+    zr(de(Z.duz.sa) + " Std. Samstag × " + de(set.sa) + " €", de(Z.duz.sa * set.sa) + " €") +
+    zr(de(Z.duz.nd) + " Std. Nacht × " + de(set.nacht) + " €", de(Z.duz.nd * set.nacht) + " €") +
+    zr("= DuZ (" + de(Z.duz.std) + " Std.)", de(Z.duz.betrag) + " €", 1) +
+    (Z.duz.aus && Z.duz.roh > 0 ? `<p class="note">Nicht mehr als ${nf(set.duzMin)} DuZ-Stunden im Monat, darum 0 €.</p>` : "") + `</div>`;
+  h += `<div class="sec"><h3>Tagegeld</h3>` + zr(Z.tg.tage + " Tage × " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1) + `</div>`;
+  h += `<div class="sec"><h3>Tage im Einzelnen</h3>` + (Z.tage.length ? Z.tage.map(x => {
+    const p = [];
+    if (x.nacht) p.push("Nacht " + de(x.nacht) + " Std." + (x.n06 ? " (0–6: " + de(x.n06) + ")" : ""));
+    if (x.sf) p.push("So/Ft " + de(x.sf) + " × " + de(set.sf) + " €"); if (x.sa) p.push("Sa " + de(x.sa) + " × " + de(set.sa) + " €"); if (x.nd) p.push("Nacht-DuZ " + de(x.nd) + " × " + de(set.nacht) + " €");
+    if (x.duz) p.push("<b>DuZ " + de(x.duz) + " €</b>"); if (x.tg) p.push("<b>Tagegeld " + de(x.tg) + " €</b>"); if (x.we) p.push("Wochenenddienst");
+    return `<div class="zrow" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(x.datum)} ${esc(x.art)}</b><span>${esc(x.zeit)}</span></div><div class="note" style="margin:2px 0 0">${p.join(" · ")}</div></div>`;
+  }).join("") : `<p class="note">In diesem Monat noch keine Tage mit Zulagen.</p>`) + `</div>`;
+  h += `<div class="sec"><h3>Sätze und Grundbeträge</h3>` + Z.saetze.map(([l, v]) => zr(l, v)).join("") + `<p class="note">Ändern unter ⚙︎ Einstellungen.</p></div>
+    <button class="btn pri" id="zPdf" style="width:100%">Zulagen als PDF</button>`;
+  $("zBody").innerHTML = h;
+  $("zPdf").onclick = () => { try { const {blob, name} = makeZulPdf(zY, zM); deliver(blob, name, "Zulagen " + MONATE_ANZ[zM - 1] + " " + zY); } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); } };
+}
+$("zulBtn").onclick = () => { zY = cur.y; zM = cur.m; fillZul(); openSheet("zulS"); $("zBody").scrollTop = 0; };
+$("zPrev").onclick = () => { if (--zM < 1) { zM = 12; zY--; } fillZul(); };
+$("zNext").onclick = () => { if (++zM > 12) { zM = 1; zY++; } fillZul(); };
+function makeZulPdf(y, m) {
+  const Z = zulData(y, m), D = Z.dwz, set = Z.set;
+  const {jsPDF} = window.jspdf;
+  const doc = new jsPDF({orientation: "portrait", unit: "pt", format: "a4"});
+  const W = 595.28, M = 30, IW = W - 2 * M;
+  const NAVY = [31, 56, 100], INK = [21, 34, 56], GREY = [100, 110, 125], PALE = [238, 242, 248], WHITE = [255, 255, 255], LINE = [210, 216, 226];
+  const box = (x, y, w, h, c, r) => { doc.setFillColor(...c); r ? doc.roundedRect(x, y, w, h, r, r, "F") : doc.rect(x, y, w, h, "F"); };
+  const A = s => String(s == null ? "" : s).replace(/−/g, "-").replace(/✔/g, "ja").replace(/✘/g, "nein");
+  const t = (s, x, y, o = {}) => { s = A(s); if (!s) return; doc.setFont("helvetica", o.b ? "bold" : "normal"); let fs = o.s || 9; doc.setFontSize(fs);
+    if (o.w) { while (fs > 5 && doc.getTextWidth(s) > o.w) { fs -= 0.25; doc.setFontSize(fs); } while (s.length > 1 && doc.getTextWidth(s) > o.w) s = s.slice(0, -1); }
+    doc.setTextColor(...(o.c || INK)); doc.text(s, x, y, {align: o.a || "left"}); };
+  const name = setting("name");
+  doc.setProperties({title: "Zulagen " + MONATE_ANZ[m - 1] + " " + y + (name ? " – " + name : "")});
+  box(0, 0, W, 70, NAVY);
+  t("ZULAGEN UND EXTRAZAHLUNGEN", M, 24, {s: 8.5, b: true, c: [175, 195, 230]});
+  t(MONATE_ANZ[m - 1] + " " + y, M, 50, {s: 22, b: true, c: WHITE});
+  if (name) t(name, W - M, 34, {s: 12, b: true, c: WHITE, a: "right", w: 250});
+  let y0 = 86; const tw = (IW - 24) / 4;
+  [["DuZ", de(Z.duz.betrag) + " €"], ["Zulage wechs. Zeiten", de(D.summe) + " €"], ["Tagegeld", de(Z.tg.betrag) + " €"], ["Gesamt", de(Z.gesamt) + " €"]].forEach(([l, v], i) => {
+    const x = M + i * (tw + 8), hl = i === 3; box(x, y0, tw, 44, hl ? NAVY : PALE, 6);
+    t(l, x + 9, y0 + 15, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(v, x + 9, y0 + 34, {s: 14, b: true, c: hl ? WHITE : INK, w: tw - 18}); });
+  y0 += 60;
+  const block = (x, y, w, title, rows) => { t(title, x, y, {s: 9.5, b: true, c: NAVY}); doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(x, y + 4, x + w, y + 4);
+    rows.forEach(([l, v, b], i) => { const yy = y + 17 + i * 12.5; t(l, x, yy, {s: 8, b: !!b, w: w - 95}); t(v, x + w, yy, {s: 8, b: true, a: "right", w: 90}); }); return y + 17 + rows.length * 12.5; };
+  const bw = (IW - 20) / 2;
+  const e1 = block(M, y0, bw, "Zulage für Dienst zu wechselnden Zeiten", [
+    ["Dienstpaare (" + nf(set.wzMin) + "-" + nf(set.wzMax) + " Std.)", D.paare + " von " + nf(D.paareSoll)], ["Nachtstunden 20-6 (mind. " + nf(D.nachtMin) + ")", de(D.nacht)],
+    ["Voraussetzung erfüllt", D.ok ? "ja" : "nein", 1], ["+ Übertrag aus " + (m === 1 ? "Vorjahr" : MONATE_ANZ[m - 2]), de(D.vor)], ["= Nachtstunden zum Bezahlen", de(D.basis)],
+    [de(D.bezahlt) + " Std. x " + de(set.dwzSatz) + " € Grundbetrag", de(D.grund) + " €"], [de(D.n06) + " Std. 0-6 Uhr x " + de(set.dwzErh) + " € Erhöhung", de(D.erh) + " €"],
+    [D.we + " Dienste Sa/So/Feiertag (ab 3)", de(D.zus) + " €"], ["= Zulage wechselnde Zeiten", de(D.summe) + " €", 1], ["Übertrag Nachtstd. in den Folgemonat", de(D.ueb)]]);
+  const e2 = block(M + bw + 20, y0, bw, "DuZ und Tagegeld", [
+    [de(Z.duz.sf) + " Std. Sonn-/Feiertag x " + de(set.sf) + " €", de(Z.duz.sf * set.sf) + " €"], [de(Z.duz.sa) + " Std. Samstag x " + de(set.sa) + " €", de(Z.duz.sa * set.sa) + " €"],
+    [de(Z.duz.nd) + " Std. Nacht x " + de(set.nacht) + " €", de(Z.duz.nd * set.nacht) + " €"], ["= DuZ (" + de(Z.duz.std) + " Std.)" + (Z.duz.aus && Z.duz.roh > 0 ? " - unter Mindeststunden" : ""), de(Z.duz.betrag) + " €", 1],
+    ["", ""], [Z.tg.tage + " Tage Tagegeld x " + de(Z.tg.satz) + " €", de(Z.tg.betrag) + " €", 1], ["", ""], ["Zulagen gesamt", de(Z.gesamt) + " €", 1]]);
+  y0 = Math.max(e1, e2) + 14;
+  // Tage
+  t("Tage im Einzelnen", M, y0, {s: 9.5, b: true, c: NAVY}); y0 += 8;
+  const cols = [["Datum", 50, "l"], ["Art", 52, "l"], ["Dienstzeit", 92, "l"], ["Nacht 20-6", 42, "r"], ["0-6 Uhr", 36, "r"], ["DuZ So/Ft", 42, "r"], ["DuZ Sa", 36, "r"], ["DuZ Nacht", 42, "r"], ["DuZ €", 40, "r"], ["Tagegeld €", 44, "r"], ["Sa/So/Ft", 0, "c"]];
+  cols[cols.length - 1][1] = IW - cols.reduce((a, c) => a + c[1], 0);
+  const rh = Math.min(14, (812 - y0 - 150) / Math.max(1, Z.tage.length + 2));
+  box(M, y0, IW, 15, NAVY); let x = M;
+  cols.forEach(([l, w, al]) => { t(l, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + 10.5, {s: 7, b: true, c: WHITE, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
+  y0 += 15;
+  const f = v => v ? de(v) : "";
+  const rows = Z.tage.map(d => [d.datum, d.art, d.zeit, f(d.nacht), f(d.n06), f(d.sf), f(d.sa), f(d.nd), f(d.duz), f(d.tg), d.we ? "ja" : ""]);
+  const sum = k => Z.tage.reduce((a, d) => a + d[k], 0);
+  rows.push(["Summe", "", "", de(sum("nacht")), de(sum("n06")), de(sum("sf")), de(sum("sa")), de(sum("nd")), de(sum("duz")), de(sum("tg")), String(Z.tage.filter(d => d.we).length)]);
+  if (!Z.tage.length) { t("In diesem Monat keine Tage mit Zulagen.", M + 3, y0 + 11, {s: 8, c: GREY}); y0 += 16; }
+  rows.forEach((r, i) => { const last = i === rows.length - 1; if (last || i % 2) box(M, y0, IW, rh, last ? PALE : [248, 249, 252]);
+    x = M; cols.forEach(([l, w, al], j) => { t(r[j], al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + rh - 3.8, {s: 7.5, b: last || j === 0, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
+    y0 += rh; });
+  if (Z.duz.aus && Z.duz.roh > 0) { t("DuZ wird erst ab mehr als " + nf(set.duzMin) + " Std. im Monat gezahlt - darum 0 €, obwohl einzelne Tage Beträge zeigen.", M, y0 + 12, {s: 7, c: GREY}); y0 += 12; }
+  // Sätze
+  y0 += 18; t("Sätze und Grundbeträge (aus den Einstellungen)", M, y0, {s: 9.5, b: true, c: NAVY}); y0 += 6;
+  const half = Math.ceil(Z.saetze.length / 2);
+  Z.saetze.forEach(([l, v], i) => { const c = i < half ? 0 : 1, yy = y0 + 12 + (i % half) * 11.5, xx = M + c * (bw + 20);
+    t(l, xx, yy, {s: 7.5, c: GREY, w: bw - 125}); t(v, xx + bw, yy, {s: 7.5, b: true, a: "right", w: 120}); });
+  const n = new Date();
+  t("Rechtsgrundlagen: DuZ nach Landes-/Bundes-EZulV, Zulage für Dienst zu wechselnden Zeiten §§ 17a, 17b EZulV. Angaben ohne Gewähr.", M, 818, {s: 6.5, c: GREY});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App", W - M, 828, {s: 6.5, c: GREY, a: "right"});
+  const fn = "Zulagen " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
+  return {blob: doc.output("blob"), name: fn, doc};
+}
+window.__az = {calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;
