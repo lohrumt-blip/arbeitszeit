@@ -9,13 +9,13 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.19";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Art frei, Wochenende : F-Tage, Ausfüllhilfe";
+const APP_VERSION = "Version 1.21";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Abwesenheit hat Vorrang, Krank an geplantem Dienst";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa und So",
+Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa und So", set_krplan: "Aus",
   set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
@@ -106,8 +106,30 @@ function dayOV(d) {
 // Für das Zulagen-Blatt: Tagesergebnis merken und die DuZ-Stunden wie in calc.js nach Art aufteilen
 // (Sonn-/Feiertag, Samstag, Nacht – entspricht Excel Spalte R, S, T)
 let curDet = null;
-window.rechneTag = function (d, inp, set) {
+// Abwesenheit hat Vorrang: bei Urlaub, Krank, Sonderurlaub, DA, F und Freizeitausgleich zählen eingetragene
+// Uhrzeiten nirgends mit (kein Netto, keine Nacht/DuZ, keine Dienstpaare, kein WE-Dienst). Die Zeiten bleiben gespeichert.
+const ABW_ARTEN = ["Urlaub", "Krank", "Sonderurlaub", "DA", "F", "Freizeitausgleich"];
+const ohneZeiten = inp => ABW_ARTEN.includes(inp.art) ? Object.assign({}, inp, {b1: "", e1: "", b2: "", e2: ""}) : inp;
+// Krank an einem geplanten Dienst (Uhrzeiten eingetragen): ⚙︎ „Krank an geplantem Dienst“
+// Planzeit = Stunden wie ein normaler Dienst mit diesen Zeiten (BVerwG 2 C 19.21), Regelzeit = Regelzeit, auch am Wochenende.
+// Nie Zulagen (Nacht, DuZ, Dienstpaare, Tagegeld); zählt aber im Abgleich Wochenende : F-Tage.
+const krPlanArt = () => { const v = setting("set_krplan"); return v === "Planzeit" || v === "Regelzeit" ? v : null; };
+const isKrPlan = x => !!(x && x.art === "Krank" && krPlanArt() && hasTimes(x));
+let curDays = null;
+window.rechneTag = function (d, inp0, set) {
+  const inp = ohneZeiten(inp0);
   const r = tagMitExtras(d, inp, set);
+  if (isKrPlan(inp0)) {
+    const t = d.getDate();
+    if (krPlanArt() === "Regelzeit") { let p = num(inp0.plus); if (isNaN(p)) p = 0; r.ist = set.regel + p; const o = curOV && curOV[t]; if (o && o.i !== null) r.ist = o.i; }
+    else {
+      const keep = curOV ? curOV[t] : undefined;
+      if (curOV) { const o2 = dayOV(Object.assign({}, curDays && curDays[t], {art: "Dienst"})); if (o2) curOV[t] = o2; else delete curOV[t]; }
+      try { r.ist = tagMitExtras(d, Object.assign({}, inp0, {art: "Dienst"}), set).ist; }
+      finally { if (curOV) { if (keep) curOV[t] = keep; else delete curOV[t]; } }
+    }
+    r.saldo = r.ist - r.soll; r.krPlan = true;
+  }
   if (curDet) curDet[d.getDate()] = Object.assign({}, r, duzTeile(d, inp, set), {art: inp.art});
   return r;
 };
@@ -147,8 +169,8 @@ function calcMonth(y, m, depth) {
   }
   const out = {}, sty = {};
   const det = {}; curDet = det;
-  const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
-  let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; }
+  curDays = md.days; const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
+  let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; curDays = null; }
   S.st = steuerMonat(S, det);
   out.sum_stfrei = de(S.st.frei); out.sum_stpfl = de(S.st.pfl); out.sum_stabz = de(S.st.abz); out.sum_netto = de(S.st.netto);
   const r = {S, out, sty, carry, ov: ovMap, det};
@@ -330,7 +352,7 @@ function fMonat(y, m, depth) {
   const {S, out} = calcMonth(y, m, depth), md = monthData(y, m), mitFt = setting("set_fwe") === "Sa, So und Feiertage";
   let we = 0; const tage = [];
   for (let t = 1; t <= S.tage; t++) {
-    const d = md.days[t] || {}, hasT = (d.b1 && d.e1) || (d.b2 && d.e2); if (!hasT || !F_ARTEN.includes(d.art || "")) continue;
+    const d = md.days[t] || {}, hasT = (d.b1 && d.e1) || (d.b2 && d.e2); if (!hasT || !(F_ARTEN.includes(d.art || "") || isKrPlan(d))) continue;
     const dow = new Date(y, m - 1, t).getDay();
     if (dow === 0 || dow === 6 || (mitFt && out["r" + t + "_feiertag"])) { we++; tage.push(t); }
   }
@@ -518,7 +540,9 @@ function render() {
     else if (art && art !== "Dienst") tags.push(`<span class="tag ${tagCls(art)}">${esc(art)}</span>`);
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
-    if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
+    if (isKrPlan(d)) tags.push("Krank: " + krPlanArt() + ", keine Zulagen");
+    else if (hasT && ABW_ARTEN.includes(art)) tags.push("Zeiten zählen nicht");
+    else if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
     if (out[p + "nacht"]) tags.push("Nacht " + out[p + "nacht"]);
     if (out[p + "tg"]) tags.push("Tagegeld");
     if (dayMan(d)) tags.push("Netto/Ist von Hand");
@@ -725,7 +749,7 @@ const GROUPS = [
   ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
-  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
+  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
   ["Besoldung (selbst eintragen)", [["set_bes", "Gehalt mitrechnen", "Ja = Steuerbrutto und volles Monatsnetto aus diesen Beträgen · Beträge von deiner Bezügemitteilung", ["Nein", "Ja"]],
     ["set_besgr", "Besoldungsgruppe / Stufe (nur zur Anzeige)", "z. B. A8 / Stufe 7", "text"],
@@ -769,7 +793,7 @@ function fillSettings() {
   $("setBody").innerHTML = h;
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_fwe", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["set_fwe", "set_krplan", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
@@ -822,7 +846,7 @@ function fillYear() {
       return `<button class="mrow" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}</span><span>${F.we}</span><span>${F.f}</span><span>${F.we - F.f > 0 ? "+" : ""}${F.we - F.f}</span><span>${nf(b)}</span></button>`; }).join("");
     h += `<div class="sec"><h3>Wochenenddienste und F-Tage ${y}</h3>` + zr("Offen aus dem Vorjahr", nf(yi.fvj || 0)) + zr("Wochenenddienste " + y, String(weS)) + zr("F-Tage genommen " + y, String(fS)) +
       zr("Stand Jahresende", fText(b), 1) + `<div class="mrow hd" style="margin-top:6px"><span>Monat</span><span>WE-Dienst</span><span>F-Tage</span><span>±</span><span>offen</span></div>` + rows +
-      `<p class="note">Gezählt: Tage mit Uhrzeiten an ${esc(setting("set_fwe"))} (Art Dienst, AD, B oder Mobiles Arbeiten). Einstellen unter ⚙︎ „Stunden“.</p></div>`; }
+      `<p class="note">Gezählt: Tage mit Uhrzeiten an ${esc(setting("set_fwe"))} (Art Dienst, AD, B oder Mobiles Arbeiten; Krank mit Uhrzeiten, wenn „Krank an geplantem Dienst“ an ist). Einstellen unter ⚙︎ „Stunden“.</p></div>`; }
   h += `<div class="sec"><h3>Termine ${y}</h3>${Y.tm.map(t => `<div style="padding:6px 0"><div class="zrow" style="border:0;padding:0"><span>${t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n}</span><b>${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen + " offen" : " ✔"}</b></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div><div class="note" style="margin-top:4px">${t.daten.length ? "am " + esc(t.daten.join(", ")) : "noch kein Datum"}</div></div>`).join("")}
     <p class="note">Gezählt wird das Feld „Termin“ an den Tagen.</p></div>`;
   h += `<div class="sec"><h3>Monate (antippen zum Öffnen)</h3><div class="mrow hd"><span>Monat</span><span>Saldo</span><span>Überst.</span><span>Ü Nacht</span><span>Zulagen €</span></div>` +
@@ -1475,7 +1499,7 @@ function makeZuPdf(y) {
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {makeAbrPdf, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+window.__az = {fMonat, makeAbrPdf, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;
