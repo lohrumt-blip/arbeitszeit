@@ -9,6 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
+const APP_STAND = "10.12.2026 · Art leer wählbar";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -288,7 +289,12 @@ document.querySelectorAll(".sheet").forEach(s => s.addEventListener("click", e =
 // ---------- Tag bearbeiten
 function dayRec(create) { const md = monthData(cur.y, cur.m, create); if (create && !md.days[openDay]) md.days[openDay] = {}; return md.days[openDay] || {}; }
 function touch() { const md = monthData(cur.y, cur.m, true); md.t = Date.now(); persist("m-" + mkey(cur.y, cur.m)); }
-function setField(f, v) { const d = dayRec(true); d[f] = v; touch(); fillDay(true); }
+function setField(f, v) {
+  const d = dayRec(true); d[f] = v;
+  // nichts mehr eingetragen (z. B. Art wieder „leer“) = Tag ganz entfernen, er steht dann wieder als „frei“/Soll in der Liste
+  if (!INPUTS.some(k => d[k] !== undefined && String(d[k]).trim() !== "" && !(k === "pause" && String(d[k]) === "0"))) delete monthData(cur.y, cur.m, true).days[openDay];
+  touch(); fillDay(true);
+}
 function chipRow(el, list, val, f) {
   el.innerHTML = list.map(([v, l]) => `<button class="ch${v === val ? " on" : ""}" data-v="${esc(v)}">${l}</button>`).join("");
   el.onclick = e => { const b = e.target.closest(".ch"); if (b) setField(f, b.dataset.v); };
@@ -301,7 +307,7 @@ function fillDay(keepInputs) {
   const dt = new Date(cur.y, cur.m - 1, t);
   const wd = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"][dt.getDay()];
   $("dTitle").innerHTML = esc(wd + ", " + pad2(t) + "." + pad2(cur.m) + "." + cur.y) + `<small>${esc(out[p + "feiertag"] || (dt.getDay() === 6 ? "Samstag" : dt.getDay() === 0 ? "Sonntag" : "Werktag · Soll " + (out[p + "soll"] || "0")))}</small>`;
-  chipRow($("dArt"), ARTEN, d.art || "Dienst", "art");
+  chipRow($("dArt"), [["", "– leer"]].concat(ARTEN), d.art || "", "art");
   chipRow($("dPause"), [["0", "keine"], ["30", "30 Min."], ["45", "45 Min."]], String(d.pause || "0"), "pause");
   chipRow($("dTermin"), TERMINE, d.termin || "", "termin");
   if (!keepInputs) {
@@ -443,7 +449,7 @@ function fillSettings() {
   h += `<div class="sec"><h3>Sicherung</h3><p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
     <button class="btn ghost" id="setReset" style="width:100%;margin-top:6px">Alle Sätze auf Standard zurücksetzen</button>
-    <p class="note" id="syncSet">${esc(syncNote)}</p></div>`;
+    <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p></div>`;
   $("setBody").innerHTML = h;
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
@@ -768,5 +774,5 @@ document.addEventListener("keydown", e => {
 render();
 connectDb();
 (async () => { try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch (e) {} })();
-if ("serviceWorker" in navigator && !window.claude) { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
+if ("serviceWorker" in navigator && !window.claude) { try { navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => r.update()).catch(() => {}); } catch (e) {} }
 }
