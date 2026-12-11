@@ -88,6 +88,7 @@ button{cursor:pointer}
 .pos,.day .r .pos{color:var(--good)}.neg,.day .r .neg{color:var(--bad)}
 .bar{position:fixed;left:0;right:0;bottom:0;background:light-dark(rgba(255,255,255,.92),rgba(11,18,32,.92));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));z-index:6}
 .bar .row{max-width:760px;margin:0 auto;display:flex;gap:10px}
+.bar .btn{padding:0 10px;font-size:16px;flex:1 1 auto;min-width:0;white-space:nowrap}.bar #setBtn{flex:0 0 50px;padding:0}.bar .btn.pri{flex:1.3 1 auto}
 .btn{border:0;border-radius:14px;min-height:50px;padding:0 18px;font-weight:700;font-size:17px;background:var(--chip);color:var(--ink)}
 .btn.pri{background:var(--navy);color:#fff;flex:1}
 .btn.acc{background:var(--acc);color:#fff}
@@ -147,6 +148,18 @@ button{cursor:pointer}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#152238;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 .dlg{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(5,10,20,.5);padding:20px}
+.kt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.kt button{border:0;text-align:left;border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);border-left:5px solid var(--a);font:inherit}
+.kt .lbl{display:block;font-size:12.5px;color:var(--mute)}.kt b{display:block;font-size:22px;margin-top:2px;white-space:nowrap}.kt small{display:block;font-size:12px;color:var(--mute)}
+.kk{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:12px;border-left:5px solid var(--a);min-width:0;overflow:hidden}
+.kk h3{margin:0 0 4px;font-size:16px;color:var(--ink);display:flex;align-items:center;gap:8px}.kk h3 i{font-style:normal;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--a);color:#fff;font-size:14px}
+.kk .sub{margin:0 0 6px;font-size:12.5px;color:var(--mute)}
+.kk .fr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:15px;border-bottom:1px dashed var(--line)}.kk .fr b{white-space:nowrap}
+.kk .fr.end{border-bottom:0;border-top:2px solid var(--a);margin-top:2px;padding-top:8px;font-weight:700}.kk .fr.end b{font-size:17px}
+.kk .fr .m{color:var(--mute)}
+.kk details{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}.kk summary{cursor:pointer;font-weight:600;color:var(--a);font-size:14px;padding:4px 0;list-style:none}.kk summary::-webkit-details-marker{display:none}
+.kk details h4{margin:10px 0 2px;font-size:13px;color:var(--mute);font-weight:600}
+.a-ue{--a:light-dark(#1f5fbf,#5b9bf0)}.a-ur{--a:light-dark(#1e8a4c,#46c07a)}.a-zu{--a:light-dark(#7a3fc4,#a97be8)}.a-na{--a:light-dark(#b5651d,#e0954f)}.a-f{--a:light-dark(#c0392b,#ef7a6d)}
 .dlg.open{display:flex}
 .dlg .box{background:var(--card);border-radius:18px;padding:18px;max-width:380px;width:100%}
 .dlg p{margin:0 0 14px}
@@ -170,7 +183,7 @@ button{cursor:pointer}
     <div class="more">Alle Summen und Überträge ›</div>
   </button>
   <button class="ueb" id="ueb" aria-label="Überträge anzeigen und ändern">
-    <h3>Überträge<span>ändern ›</span></h3>
+    <h3>Überträge &amp; Konten<span>öffnen ›</span></h3>
     <div class="ut" id="uebT"></div>
     <div class="foot" id="uebF"></div>
   </button>
@@ -181,9 +194,10 @@ button{cursor:pointer}
 
 <nav class="bar"><div class="row">
   <button class="btn" id="setBtn" aria-label="Einstellungen">⚙︎</button>
+  <button class="btn" id="kontBtn">Konten</button>
   <button class="btn" id="yearBtn">Jahr</button>
   <button class="btn" id="zulBtn">Zulagen</button>
-  <button class="btn pri" id="pdfBtn">PDF senden</button>
+  <button class="btn pri" id="pdfBtn">PDF</button>
 </div></nav>
 
 <!-- Tag -->
@@ -297,6 +311,14 @@ button{cursor:pointer}
 </section>
 
 <!-- Einstellungen -->
+<section class="sheet" id="kontS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><button class="btn ghost small" id="kPrev" aria-label="Vormonat">‹</button><h2 id="kTitle">Überträge &amp; Konten</h2><button class="btn ghost small" id="kNext" aria-label="Nächster Monat">›</button><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb" id="kBody"></div>
+  </div>
+</section>
+
 <section class="sheet" id="setS" aria-modal="true" role="dialog">
   <div class="bd" data-close></div>
   <div class="pn">
@@ -309,8 +331,8 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261211c"></script>
-<script src="jspdf.umd.min.js?v=20261211c"></script>
-<script src="app.js?v=20261211c"></script>
+<script src="calc.js?v=20261211d"></script>
+<script src="jspdf.umd.min.js?v=20261211d"></script>
+<script src="app.js?v=20261211d"></script>
 </body>
 </html>

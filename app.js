@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.24";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Hundewesen mit Tierarzt/Sonstiges";
+const APP_VERSION = "Version 1.25";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Überträge & Konten";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -735,9 +735,8 @@ function fillSums() {
   $("sTitle").textContent = "Summen " + MONATE_ANZ[cur.m - 1] + " " + cur.y;
   $("sums").innerHTML = SUMS.map(([l, k, hl]) => `<div class="${hl ? "hl" : ""}${k === "sum_ueber" && S.ueber > S.set.warn ? " warn" : ""}"><span class="lbl">${esc(l)}</span><b>${esc(String(out[k] || "").replace("-", "−"))}</b></div>`).join("");
   const c = monthData(cur.y, cur.m).carry || {};
-  $("carryF").innerHTML = CARRY.map(([k, l]) => `<div class="set"><div class="lt">${l}<small>${carry.manual[k] ? "von Hand · automatisch wäre " + de(carry.auto[k]) : "automatisch " + esc(carry.src)}</small></div><input inputmode="decimal" data-c="${k}" value="${esc(c[k] || "")}" placeholder="${de(carry.auto[k])}"></div>`).join("") +
-    `<p class="note">Im Januar kommen die Werte aus „Überträge aus dem Vorjahr“ (Knopf „Jahr“ unten). In den Folgemonat gehen: Überstunden ${deS(S.ueber)}, Nachtstd. ${de(S.nUeb)}, Zusatzurlaub ${de(S.zuUeb)} Std.</p>` +
-    zuSec(cur.y, cur.m, c) + urlaubSec(cur.y, cur.m, c);
+  $("carryF").innerHTML = `<p class="note" style="margin:0 0 8px">In den Folgemonat gehen: Überstunden ${deS(S.ueber)}, Nachtstd. ${de(S.nUeb)}, Zusatzurlaub ${de(S.zuUeb)} Std.</p><button class="btn pri" id="toKont" style="width:100%">Überträge &amp; Konten öffnen ›</button>`;
+  $("toKont").onclick = () => { closeSheet("sumS"); openKont(cur.y, cur.m); };
 }
 // Zusatzurlaub-Stand von Hand (z. B. aus der Liste der Dienststelle, wenn du mitten im Jahr einsteigst)
 function zuSec(y, m, c) {
@@ -768,13 +767,79 @@ $("carryF").addEventListener("change", e => {
   const md = monthData(cur.y, cur.m, true); md.carry = md.carry || {}; md.carry[i.dataset.c] = i.value.trim(); touch(); fillSums(); render();
 });
 $("konto").onclick = () => { fillSums(); openSheet("sumS"); };
-$("ueb").onclick = () => { fillSums(); openSheet("sumS"); setTimeout(() => $("carryF").scrollIntoView({block: "start"}), 60); };
+$("ueb").onclick = () => openKont(cur.y, cur.m);
 let dlgYes = null;
 function confirmDlg(text, yesLabel, fn) { $("dlgT").textContent = text; $("dlgYes").textContent = yesLabel; dlgYes = fn; $("dlg").classList.add("open"); }
 $("dlgNo").onclick = () => $("dlg").classList.remove("open");
 $("dlgYes").onclick = () => { $("dlg").classList.remove("open"); if (dlgYes) dlgYes(); };
 $("mClear").onclick = () => confirmDlg("Alle Eingaben von " + MONATE_ANZ[cur.m - 1] + " " + cur.y + " löschen? Einstellungen bleiben erhalten.", "Löschen", () => {
   const md = monthData(cur.y, cur.m, true); md.days = {}; md.carry = {}; touch(); fillSums(); render(); toast("Monat geleert.");
+});
+
+
+// ---------- Überträge & Konten: alles, was von Monat zu Monat / Jahr zu Jahr weiterläuft, an einer Stelle
+let kY = cur.y, kM = cur.m;
+function fillKont() {
+  const y = kY, m = kM, {S, carry} = calcMonth(y, m), c = monthData(y, m).carry || {}, inp = state.years[y] || {};
+  const Yb = calcYear(y, 0, m), K = Yb.konto[m - 1], yi = Yb.yi, Yg = calcYear(y), F = fMonat(y, m), fEnde = fBilanz(y, m), fVor = fEnde - (F.we - F.f);
+  const von = m === 1 ? "Vorjahr " + (y - 1) : MONATE_ANZ[m - 2], nach = m === 12 ? "Januar " + (y + 1) : MONATE_ANZ[m];
+  $("kTitle").innerHTML = "Konten<small>" + MONATE_ANZ[m - 1] + " " + y + "</small>";
+  const fr = (l, v, cls) => `<div class="fr${cls ? " " + cls : ""}"><span>${l}</span><b>${v}</b></div>`;
+  const hand = k => carry.manual[k] ? ` <span class="m">✎ von Hand</span>` : "";
+  const ci = (k, l, info, ph) => `<div class="set"><div class="lt">${l}<small>${info}</small></div><input inputmode="decimal" data-c="${k}" value="${esc(c[k] || "")}" placeholder="${esc(ph)}"></div>`;
+  const yIn = k => { const d = VJ.find(x => x[0] === k); return `<div class="set"><div class="lt">${d[1]}<small>${esc(d[2])}${yi.src && !isSet(inp[k]) ? " · automatisch aus Dezember " + (y - 1) : ""}</small></div><input inputmode="decimal" data-y="${k}" value="${esc(inp[k] || "")}" placeholder="${nf(yi.auto[k])}"></div>`; };
+  const det = (t, inner) => `<details><summary>${t} ›</summary>${inner}</details>`;
+  const leer = `<p class="note" style="margin:4px 0">Leer lassen = automatisch. Nur eintragen, wenn du einen Stand von Hand vorgeben willst (z. B. beim Einstieg oder zum Angleichen an die Dienststelle).</p>`;
+  const ueWarn = S.ueber > S.set.warn;
+  let h = `<div class="kt">
+    <button class="a-ue" data-k="ue"><span class="lbl">Überstunden gesamt</span><b>${deS(S.ueber)}</b><small>Stand Ende ${MONATE_ANZ[m - 1]}</small></button>
+    <button class="a-ur" data-k="ur"><span class="lbl">Resturlaub</span><b>${tg(K.ende)}</b><small>davon Zusatz ${nf(K.zuEnde)}</small></button>
+    <button class="a-zu" data-k="zu"><span class="lbl">Zusatzurlaub erarbeitet ${y}</span><b>${nf(K.neu)} Tage</b><small>nehmbar ab ${y + 1}</small></button>
+    <button class="a-f" data-k="f"><span class="lbl">F-Tage offen</span><b>${nf(fEnde)}</b><small>${esc(fText(fEnde))}</small></button></div>`;
+  h += `<div class="kk a-ue" id="k-ue"><h3><i>⏱</i>Überstunden</h3><p class="sub">läuft jeden Monat weiter</p>` +
+    fr("Übertrag aus " + von + hand("ue"), deS(carry.ue)) + fr("+ Mehr-/Minderstunden " + MONATE_ANZ[m - 1], deS(S.saldo)) +
+    (S.pauseAnr ? fr("<span class='m'>darin Pausen angerechnet</span>", de(S.pauseAnr)) : "") +
+    fr("= Überstunden gesamt → " + nach, deS(S.ueber), "end") +
+    (ueWarn ? `<p class="note" style="color:var(--bad)">Über deiner Warnschwelle (${nf(S.set.warn)} Std.).</p>` : "") +
+    `<p class="note">Ins nächste Jahr höchstens 40 Std. (§ 7 Abs. 4 AZV), bitte selbst prüfen. Stand Jahresende ${y}: ${deS(Yg.ueber)}.</p>` +
+    det("Stand ändern", leer + ci("ue", "Überstunden aus " + von, carry.manual.ue ? "von Hand · automatisch wäre " + de(carry.auto.ue) : "automatisch", de(carry.auto.ue)) +
+      `<h4>Jahresanfang ${y}</h4>` + yIn("ue")) + `</div>`;
+  h += `<div class="kk a-ur" id="k-ur"><h3><i>☀</i>Urlaub</h3><p class="sub">Zusatzurlaub wird zuerst abgezogen, dann Erholungsurlaub</p>` +
+    fr("Zusatzurlaub am Monatsanfang" + (K.manZu ? " <span class='m'>✎</span>" : ""), nf(K.zuStart)) + (K.plus ? fr("+ gutgeschrieben", nf(K.plus)) : "") + fr("− genommen", nf(K.ausZu)) + fr("= Zusatzurlaub übrig", nf(K.zuEnde)) +
+    fr("Erholungsurlaub am Monatsanfang" + (K.manEr ? " <span class='m'>✎</span>" : ""), nf(K.erStart)) + fr("− genommen", nf(K.ausEr)) + fr("= Erholungsurlaub übrig", nf(K.erEnde)) +
+    fr("= Resturlaub Ende " + MONATE_ANZ[m - 1], tg(K.ende), "end") +
+    det("Stand ändern", leer + (() => { const P = m > 1 ? calcYear(y, 0, m - 1).konto[m - 2] : null, autoEr = P ? P.erEnde : num(setting("set_urlaub")) + yi.rest, autoZu = P ? P.zuEnde : yi.zuvj;
+      return ci("zurest", "Zusatzurlaub am Monatsanfang (Tage)", (K.manZu ? "von Hand · automatisch wäre " + nf(autoZu) : "automatisch") + " · im Vorjahr erarbeitet", nf(autoZu)) +
+        ci("urlaub", "Erholungsurlaub am Monatsanfang (Tage)", (K.manEr ? "von Hand · automatisch wäre " + nf(autoEr) : "automatisch") + " · inkl. Resturlaub, ohne Zusatzurlaub", nf(autoEr)) +
+        ci("zut", "Zusatzurlaub gutschreiben (Tage)", "Tage, die du dazubekommen hast", "0"); })() +
+      `<h4>Jahresanfang ${y}</h4>` + yIn("rest") + yIn("zuvj") + `<p class="note">Urlaubsanspruch pro Jahr: ⚙︎ Einstellungen.</p>`) + `</div>`;
+  h += `<div class="kk a-zu" id="k-zu"><h3><i>☾</i>Zusatzurlaub § 12 EUrlV</h3><p class="sub">aus Wechseldienst (Abs. 1) und Nachtstunden (Abs. 2)</p>` +
+    fr("Nachtstd.-Übertrag Abs. 1 aus " + von + hand("zuvor"), de(carry.zuvor)) + fr("½ Tag Zusatzurlaub in " + MONATE_ANZ[m - 1], S.zuHalb ? "ja" : "nein") +
+    fr("Übertrag Abs. 1 → " + nach, de(S.zuUeb)) + fr("= erarbeitet " + y + " bis " + MONATE_ANZ[m - 1], nf(K.neu) + " Tage", "end") +
+    `<p class="note">Ganzes Jahr ${y}: ${nf(Yg.zu.t28)} Tage · Übertrag ins Folgejahr Abs. 1 ${de(Yg.zu.af)} Std., Abs. 2 ${de(Yg.zu.t29)} Std. Aufschlüsselung im Knopf „Jahr“.</p>` +
+    det("Stand ändern", leer + ci("zuvor", "Nachtstd.-Übertrag Abs. 1 (Std.)", carry.manual.zuvor ? "von Hand · automatisch wäre " + de(carry.auto.zuvor) : "automatisch", de(carry.auto.zuvor)) +
+      zuSec(y, m, c).replace(/<h3[^>]*>/, "<h4>").replace("</h3>", "</h4>") + `<h4>Jahresanfang ${y}</h4>` + yIn("zu1") + yIn("zu2")) + `</div>`;
+  h += `<div class="kk a-na" id="k-na"><h3><i>✦</i>Nachtstunden-Übertrag (Zulage)</h3><p class="sub">Zulage für Dienst zu wechselnden Zeiten, Stunden über dem Höchstbetrag</p>` +
+    fr("Übertrag aus " + von + hand("nvor"), de(carry.nvor)) + fr("+ Nachtstunden " + MONATE_ANZ[m - 1] + (S.ok ? "" : " <span class='m'>(nicht erfüllt)</span>"), de(S.ok ? S.nacht : 0)) +
+    fr("= Übertrag → " + nach, de(S.nUeb), "end") +
+    det("Stand ändern", leer + ci("nvor", "Nachtstd.-Übertrag (Std.)", carry.manual.nvor ? "von Hand · automatisch wäre " + de(carry.auto.nvor) : "automatisch", de(carry.auto.nvor)) + `<h4>Jahresanfang ${y}</h4>` + yIn("nvor")) + `</div>`;
+  h += `<div class="kk a-f" id="k-f"><h3><i>F</i>Wochenende : F-Tage</h3><p class="sub">für jeden Dienst an ${esc(setting("set_fwe"))} ein F-Tag</p>` +
+    fr("offen aus " + (m === 1 ? "Vorjahr " + (y - 1) : MONATE_ANZ[m - 2]), nf(fVor)) + fr("+ Wochenenddienste " + MONATE_ANZ[m - 1], String(F.we)) + fr("− F-Tage genommen", String(F.f)) +
+    fr("= offen", nf(fEnde), "end") + `<p class="note">${esc(fText(fEnde))}</p>` +
+    det("Stand ändern", `<h4>Jahresanfang ${y}</h4>` + yIn("fvj")) + `</div>`;
+  $("kBody").innerHTML = h;
+}
+function openKont(y, m, ziel) { kY = y; kM = m; fillKont(); openSheet("kontS"); $("kBody").scrollTop = 0; if (ziel) setTimeout(() => { const e = $("k-" + ziel); if (e) e.scrollIntoView({block: "start"}); }, 60); }
+$("kontBtn").onclick = () => openKont(cur.y, cur.m);
+$("kPrev").onclick = () => { if (--kM < 1) { kM = 12; kY--; } fillKont(); };
+$("kNext").onclick = () => { if (++kM > 12) { kM = 1; kY++; } fillKont(); };
+$("kBody").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) t.scrollIntoView({block: "start", behavior: "smooth"}); } });
+$("kBody").addEventListener("change", e => {
+  const i = e.target.closest("[data-c],[data-y]"); if (!i) return;
+  const open = [...$("kBody").querySelectorAll("details")].map(d => d.open), top = $("kBody").scrollTop;
+  if (i.dataset.c) { const md = monthData(kY, kM, true); md.carry = md.carry || {}; md.carry[i.dataset.c] = i.value.trim(); md.t = Date.now(); persist("m-" + mkey(kY, kM)); }
+  else { const o = state.years[kY] = state.years[kY] || {}; o[i.dataset.y] = i.value.trim(); o.t = Date.now(); persist("y-" + kY); }
+  fillKont(); $("kBody").querySelectorAll("details").forEach((d, j) => d.open = !!open[j]); $("kBody").scrollTop = top; render();
 });
 
 // ---------- Einstellungen
@@ -889,12 +954,11 @@ function fillYear() {
     ["DuZ gesamt (€)", de(Y.duz)], ["Resturlaub (Tage)", nf(Y.rest) + (Y.restZu ? " (Z " + nf(Y.restZu) + ")" : ""), 1], ["Termine offen", String(Y.tmOffen)], ["Tagegeld gesamt (€)", de(Y.tg)],
     ["Zulage wechs. Zeiten (€)", de(Y.dwz)], ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["Zulagen brutto (€)", de(Y.gesamt), 1], ["Zulagen netto (€)", de(Y.st.netto), 1]];
   let h = `<div class="sums">${tiles.map(([l, v, hl, w]) => `<div class="${hl ? "hl" : ""}${w ? " warn" : ""}"><span class="lbl">${l}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
-  h += `<div class="sec" style="margin-top:12px"><h3>Überträge aus dem Vorjahr (Stand 31.12.${y - 1})</h3>
-    <p class="note" style="margin:0 0 6px">${yi.src ? "Leer lassen = automatisch aus Dezember " + (y - 1) + " in der App." : "Steht " + (y - 1) + " nicht in der App, hier die Werte aus deiner Excel oder Abrechnung eintragen."}</p>` +
-    VJ.map(([k, l, i]) => `<div class="set"><div class="lt">${l}<small>${esc(i)}${yi.src && !isSet(inp[k]) ? " · automatisch" : ""}</small></div><input inputmode="decimal" data-y="${k}" value="${esc(inp[k] || "")}" placeholder="${nf(yi.auto[k])}"></div>`).join("") +
-    `<p class="note">Ins nächste Jahr dürfen höchstens 40 Überstunden übertragen werden (§ 7 Abs. 4 AZV) – bitte selbst prüfen.</p></div>`;
+  h += `<div class="sec" style="margin-top:12px"><h3>Überträge aus dem Vorjahr (Stand 31.12.${y - 1})</h3>` +
+    [["Überstunden", deS(yi.ue)], ["Resturlaub (Tage)", nf(yi.rest)], ["Zusatzurlaub (Tage)", nf(yi.zuvj)], ["Nachtstd.-Übertrag", de(yi.nvor)], ["F-Tage offen", nf(yi.fvj)]].map(([l, v]) => `<div class="zrow"><span>${l}</span><b>${v}</b></div>`).join("") +
+    `<button class="btn" data-tokont="${y}" style="width:100%;margin-top:8px">Ändern unter „Konten“ ›</button></div>`;
   h += `<div class="sec"><h3>Urlaub ${y}</h3>` + urlaubLines(Y, y).map(([l, v, b]) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`).join("") +
-    `<p class="note">Urlaub wird zuerst vom Zusatzurlaub abgezogen, dann vom Erholungsurlaub. Stand mitten im Jahr eintragen: Monat öffnen → Karte „Überträge“ → „ändern ›“.</p>
+    `<p class="note">Urlaub wird zuerst vom Zusatzurlaub abgezogen, dann vom Erholungsurlaub. Stand mitten im Jahr eintragen: Knopf „Konten“ → Urlaub → „Stand ändern“.</p>
     <div class="mrow hd" style="margin-top:6px"><span>Monat</span><span>Zusatz</span><span>Erholung</span><span>− Urlaub</span><span>Ende Z / E</span></div>` +
     Y.konto.map((k, i) => `<button class="mrow" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}${k.man ? " ✎" : ""}</span><span>${nf(k.zuStart + k.plus)}</span><span>${nf(k.erStart)}</span><span>${k.genommen ? nf(k.genommen) : "–"}</span><span>${nf(k.zuEnde)} / ${nf(k.erEnde)}</span></button>`).join("") + `</div>`;
   h += `<div class="sec"><h3>Zusatzurlaub § 12 EUrlV</h3>
@@ -930,7 +994,7 @@ function fillYear() {
 }
 $("yearBtn").onclick = () => { jY = cur.y; fillYear(); openSheet("yearS"); $("jBody").scrollTop = 0; };
 $("jPrev").onclick = () => { jY--; fillYear(); }; $("jNext").onclick = () => { jY++; fillYear(); };
-$("jBody").addEventListener("click", e => { const b = e.target.closest("[data-jm]"); if (b) { cur = {y: jY, m: +b.dataset.jm}; closeSheet("yearS"); render(); window.scrollTo(0, 0); } });
+$("jBody").addEventListener("click", e => { const k = e.target.closest("[data-tokont]"); if (k) { openKont(+k.dataset.tokont, 1); return; } const b = e.target.closest("[data-jm]"); if (b) { cur = {y: jY, m: +b.dataset.jm}; closeSheet("yearS"); render(); window.scrollTo(0, 0); } });
 $("jBody").addEventListener("change", e => {
   const i = e.target.closest("[data-y]"); if (!i) return;
   const o = state.years[jY] = state.years[jY] || {}; o[i.dataset.y] = i.value.trim(); o.t = Date.now(); persist("y-" + jY); fillYear(); render();
