@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.28";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Feiertage im F-Tag-Abgleich";
+const APP_VERSION = "Version 1.29";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Einstellungen als Faltmenüs";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -552,7 +552,7 @@ function render() {
   const ks = $("kSaldo"); ks.textContent = deS(S.saldo); ks.className = S.saldo > 0.004 ? "pos" : S.saldo < -0.004 ? "neg" : "";
   $("kChips").innerHTML = [
     "Nacht " + de(S.nacht) + " Std.", "DuZ " + de(S.duz) + " €", "Tagegeld " + de(S.tg) + " € (" + S.tgTage + " T.)",
-    `<span class="${S.paare >= S.set.paare ? "ok" : ""}">Dienstpaare ${S.paare} von ${S.set.paare}</span>`,
+    `<span class="${S.paare >= S.set.paare ? "ok" : "bad"}" style="font-weight:700">Dienstpaare ${S.paare} von ${S.set.paare}${S.paare >= S.set.paare ? " ✔" : ""}</span>`,
     "Zulagen " + de(S.gesamt) + " € brutto · " + de(S.st.netto) + " € netto",
     (() => { const F = fMonat(cur.y, cur.m), b = fBilanz(cur.y, cur.m); return `<span class="${Math.abs(b) < 1e-9 ? "ok" : "warn"}">${(setting("set_fwe") === "Sa und So" ? "Wochenende" : "Wochenende/Feiertag")} ${F.we} : F-Tage ${F.f} · ${esc(fText(b))}</span>`; })()
   ].map(x => x.startsWith("<span") ? x : "<span>" + esc(x) + "</span>").join("");
@@ -949,24 +949,42 @@ const GROUPS = [
     ["set_lst", "Nur Rechenart Prozent: Grenzsteuersatz (%)", "z. B. 30"], ["set_kistsatz", "Nur Rechenart Prozent: KiSt (% der Lohnsteuer)", "z. B. 8,2"], ["set_soli", "Nur Rechenart Prozent: Soli (% der Lohnsteuer)", "meist 0"], ["set_dwzfrei", "Zulage wechselnde Zeiten steuerfrei", "Nein = steuerpflichtig (BFH VI R 20/16)", ["Ja", "Nein"]]]],
   ["Pausen und Zusatzurlaub", [["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Zusatzurlaubstage von Hand", "zusätzlich zu Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
+// Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
+const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
+const FOLDS = [
+  ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle – steht auf allen PDFs", ["name", "amtsbez", "set_gebjahr", "orgeinheit"]],
+  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht"]],
+  ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
+  ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
+  ["zul", "💶", "Zulagen", "DuZ, Zulage wechselnde Zeiten, Tagegeld", ["#DuZ – Dienst zu ungünstigen Zeiten", "set_sf", "set_sa", "set_saab", "set_nacht", "set_sonderab", "set_duzmin", "#Zulage für Dienst zu wechselnden Zeiten", "set_dwzan", "set_dwzsatz", "set_dwzmax", "set_dwzerh", "set_dwzzus", "set_paare", "set_wzmin", "set_wzmax", "set_dwznacht", "set_dwzueb", "#Tagegeld", "set_tgsatz", "set_tgmin", "set_ruest", "set_tgohne"]],
+  ["ein", "🧾", "Einkommen: Gehalt und Steuer", "Besoldung selbst eintragen, Lohnsteuer, Kirchensteuer", ["#Steuer", "set_stmodus", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_lstref", "set_faktor", "set_stfb", "set_kist", "set_kistland", "set_dwzfrei", "#Nur bei Rechenart Prozent", "set_lst", "set_kistsatz", "set_soli", "#Gehalt (Besoldung)", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz"]],
+  ["hund", "🐕", "Hundewesen", "Aufwandsentschädigung, Pflegezeit, Tierarzt", ["set_hund", "set_hundort", "set_hundae1", "set_hundae2", "set_hundst", "set_hundmin", "set_hundtage", "@hz"]],
+  ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
+  ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
+const foldOpen = new Set();
 function fillSettings() {
-  let h = `<div class="sec"><h3>${APP_VERSION}</h3><p class="note" style="margin:0">${esc(APP_STAND)}</p></div>`;
-  GROUPS.forEach(([g, items]) => {
-    h += `<div class="sec"><h3>${esc(g)}</h3>`;
-    items.forEach(([n, l, info, opts]) => {
+  let h = `<div class="sec" style="padding:10px 12px"><h3 style="margin:0">${APP_VERSION}</h3><p class="note" style="margin:2px 0 0">${esc(APP_STAND)}</p></div>
+    <div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn small" id="foldAll" style="flex:1">Alle aufklappen</button><button class="btn small" id="foldNone" style="flex:1">Alle zuklappen</button></div>`;
+  const zeile = ([n, l, info, opts]) => {
       const v = setting(n);
       const ctl = Array.isArray(opts) ? `<select data-s="${n}">${opts.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
         : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
-      h += `<div class="set"${opts === "text" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? `<small>${esc(info)}</small>` : ""}</div>${ctl}</div>`;
-    });
-    h += `</div>`;
-    if (g === "Hundewesen") h += hzHtml();
-  });
-  h += `<div class="sec"><h3>Sicherung</h3><p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
+      return `<div class="set"${opts === "text" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? `<small>${esc(info)}</small>` : ""}</div>${ctl}</div>`;
+  };
+  const sich = `<p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
     <button class="btn ghost" id="setReset" style="width:100%;margin-top:6px">Alle Sätze auf Standard zurücksetzen</button>
-    <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p></div>`;
+    <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p>`;
+  FOLDS.forEach(([id, ic, t, hint, keys]) => {
+    let b = "", inG = false;
+    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
+    const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
+    h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
+  });
   $("setBody").innerHTML = h;
+  $("setBody").querySelectorAll("details.fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }));
+  $("foldAll").onclick = () => $("setBody").querySelectorAll("details.fold").forEach(d => d.open = true);
+  $("foldNone").onclick = () => $("setBody").querySelectorAll("details.fold").forEach(d => d.open = false);
   hzWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
