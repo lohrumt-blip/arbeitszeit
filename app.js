@@ -9,13 +9,13 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.21";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Abwesenheit hat Vorrang, Krank an geplantem Dienst";
+const APP_VERSION = "Version 1.22";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Hundewesen";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa und So", set_krplan: "Aus",
+Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa und So", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
   set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
@@ -116,6 +116,22 @@ const ohneZeiten = inp => ABW_ARTEN.includes(inp.art) ? Object.assign({}, inp, {
 const krPlanArt = () => { const v = setting("set_krplan"); return v === "Planzeit" || v === "Regelzeit" ? v : null; };
 const isKrPlan = x => !!(x && x.art === "Krank" && krPlanArt() && hasTimes(x));
 let curDays = null;
+// Hundewesen (⚙︎): Pflegezeit des Diensthundes als Arbeitszeit, Aufwandsentschädigung je Monat
+const hundAn = () => setting("set_hund") === "Ja";
+function hundTag(d, inp, r, set) {
+  if (!hundAn()) return 0;
+  const min = num(setting("set_hundmin")); if (isNaN(min) || min <= 0) return 0;
+  const o = curOV && curOV[d.getDate()]; if (o && o.i !== null) return 0; // Ist von Hand geht vor
+  const art = inp.art || "", w = setting("set_hundtage");
+  if (ABW_ARTEN.includes(art) || art === "frei") return 0;
+  if (w === "jeden Tag") return min / 60;
+  if (w === "Mo–Fr (Arbeitstage)") return frei(d, set) ? 0 : min / 60;
+  return r.hatZeit ? min / 60 : 0; // Diensttage = Tage mit Uhrzeiten (oder Mobiles Arbeiten)
+}
+function hundAE() {
+  if (!hundAn()) return 0;
+  const v = num(setting(setting("set_hundort") === "im Zwinger" ? "set_hundae2" : "set_hundae1")); return isNaN(v) ? 0 : v;
+}
 window.rechneTag = function (d, inp0, set) {
   const inp = ohneZeiten(inp0);
   const r = tagMitExtras(d, inp, set);
@@ -130,6 +146,8 @@ window.rechneTag = function (d, inp0, set) {
     }
     r.saldo = r.ist - r.soll; r.krPlan = true;
   }
+  const hh = hundTag(d, inp0, r, set);
+  if (hh > 0) { r.ist += hh; r.saldo = r.ist - r.soll; r.hund = hh; }
   if (curDet) curDet[d.getDate()] = Object.assign({}, r, duzTeile(d, inp, set), {art: inp.art});
   return r;
 };
@@ -171,6 +189,8 @@ function calcMonth(y, m, depth) {
   const det = {}; curDet = det;
   curDays = md.days; const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
   let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; curDays = null; }
+  S.hundStd = Object.keys(det).reduce((a, t) => a + (det[t].hund || 0), 0);
+  S.hundAE = hasData(md) ? hundAE() : 0; S.gesamt += S.hundAE; out.sum_gesamt = de(S.gesamt);
   S.st = steuerMonat(S, det);
   out.sum_stfrei = de(S.st.frei); out.sum_stpfl = de(S.st.pfl); out.sum_stabz = de(S.st.abz); out.sum_netto = de(S.st.netto);
   const r = {S, out, sty, carry, ov: ovMap, det};
@@ -255,7 +275,8 @@ function steuerMonat(S, det) {
   const Q = stSaetze(), set = S.set;
   let saH = 0, sfP = 0; Object.keys(det).forEach(t => { saH += det[t].sa || 0; sfP += det[t].sfPfl || 0; });
   const duzPfl = S.duz > 0 ? saH * set.sa + sfP * set.sf : 0, dwzPfl = Q.dwzFrei ? 0 : S.dwz;
-  const pfl = duzPfl + dwzPfl, frei = S.gesamt - pfl, a = stAbzug(pfl, Q), abz = a.lst + a.kist + a.soli;
+  const hundPfl = S.hundAE && setting("set_hundst") === "steuerpflichtig" ? S.hundAE : 0;
+  const pfl = duzPfl + dwzPfl + hundPfl, frei = S.gesamt - pfl, a = stAbzug(pfl, Q), abz = a.lst + a.kist + a.soli;
   return {brutto: S.gesamt, frei, pfl, duzPfl, dwzPfl, duzFrei: S.duz - duzPfl, tg: S.tg, lst: a.lst, kist: a.kist, soli: a.soli, abz, netto: S.gesamt - abz, Q};
 }
 // Text für Erläuterungen: wie die Abzüge gerechnet werden
@@ -285,6 +306,7 @@ function abrechnung(S, det) {
     const d = S.dwz - grund - erh - zus; if (Math.abs(d) > 0.004) z[z.length - 1].betrag += d;
   }
   add("Tagegeld (§ 3 Nr. 13 EStG)", "frei", S.tgTage, "Tage", set.tgSatz, S.tg);
+  if (S.hundAE) add("Aufwandsentschädigung Diensthund (" + setting("set_hundort") + ")", setting("set_hundst") === "steuerpflichtig" ? "pfl" : "frei", 1, "Monat", S.hundAE, S.hundAE);
   return {zeilen: z, brutto: st.brutto, frei: st.frei, pfl: st.pfl, lst: st.lst, kist: st.kist, soli: st.soli, abz: st.abz, netto: st.netto, Q,
     duzUnter: !an && (sf + sa + nd) > 0};
 }
@@ -504,7 +526,7 @@ async function connectDb() {
 
 // ---------- Hauptansicht
 function render() {
-  const {S, out, sty, carry} = calcMonth(cur.y, cur.m);
+  const {S, out, sty, carry, det} = calcMonth(cur.y, cur.m);
   $("mName").textContent = MONATE_ANZ[cur.m - 1] + " " + cur.y;
   $("mSub").textContent = setting("name") ? setting("name") : "Arbeitszeit · Monat wählen";
   const ue = $("kUeber"); ue.textContent = deS(S.ueber) + " Std.";
@@ -540,6 +562,7 @@ function render() {
     else if (art && art !== "Dienst") tags.push(`<span class="tag ${tagCls(art)}">${esc(art)}</span>`);
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
+    if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (isKrPlan(d)) tags.push("Krank: " + krPlanArt() + ", keine Zulagen");
     else if (hasT && ABW_ARTEN.includes(art)) tags.push("Zeiten zählen nicht");
     else if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
@@ -750,6 +773,7 @@ const GROUPS = [
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
+  ["Hundewesen", [["set_hund", "Diensthundeführer", "Ja = Pflegezeit und Aufwandsentschädigung werden gerechnet", ["Nein", "Ja"]], ["set_hundort", "Der Hund lebt", "bestimmt die Aufwandsentschädigung", ["zu Hause", "im Zwinger"]], ["set_hundae1", "Aufwandsentschädigung zu Hause (€/Monat)", "Zoll seit 1.1.2025: 200 € · bitte prüfen"], ["set_hundae2", "Aufwandsentschädigung Zwinger (€/Monat)", "Zoll seit 1.1.2025: 162 € · bitte prüfen"], ["set_hundst", "Aufwandsentschädigung ist", "laut Bezügemitteilung", ["steuerfrei", "steuerpflichtig"]], ["set_hundmin", "Pflegezeit als Arbeitszeit (Min. pro Tag)", "z. B. 45 · leer = keine"], ["set_hundtage", "Pflegezeit gutschreiben an", "Diensttage = Tage mit Uhrzeiten · nie bei Urlaub, Krank, DA, F, frei", ["Diensttage", "Mo–Fr (Arbeitstage)", "jeden Tag"]]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
   ["Besoldung (selbst eintragen)", [["set_bes", "Gehalt mitrechnen", "Ja = Steuerbrutto und volles Monatsnetto aus diesen Beträgen · Beträge von deiner Bezügemitteilung", ["Nein", "Ja"]],
     ["set_besgr", "Besoldungsgruppe / Stufe (nur zur Anzeige)", "z. B. A8 / Stufe 7", "text"],
@@ -793,7 +817,7 @@ function fillSettings() {
   $("setBody").innerHTML = h;
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_fwe", "set_krplan", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
@@ -976,11 +1000,11 @@ function makePdf(y, m) {
   const yTop = 118; let ys0 = yTop;
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
   const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
-    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]]);
+    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.hundStd ? [["davon Hundepflege", nn(S.hundStd)]] : []));
   const e2 = ys0 = block(bx(1), ys0 + 7, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
-    ["Tagegeld (" + tgTxt + ")", nn(S.tg)], ["Gesamtbrutto Monat", eu(S.gesamt), 1],
+    ["Tagegeld (" + tgTxt + ")", nn(S.tg)]].concat(S.hundAE ? [["Aufwandsentsch. Diensthund", nn(S.hundAE)]] : []).concat([["Gesamtbrutto Monat", eu(S.gesamt), 1],
     ["davon steuerfrei / steuerpflichtig", nn(S.st.frei) + " / " + nn(S.st.pfl)], ["Lohnsteuer + KiSt + Soli" + (S.st.Q.genau ? "" : " (" + nf(S.st.Q.lst) + " %)"), "- " + nn(S.st.abz)],
-    ["Netto Monat", eu(S.st.netto), 1]]);
+    ["Netto Monat", eu(S.st.netto), 1]]));
   const e3 = ys0 = block(bx(2), ys0 + 7, bw, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
     ["Dienstpaare (7–17 Std.)", S.paare + " von " + S.set.paare], ["Dienste Sa/So/Feiertag", String(S.we)],
     ["Wechseldienst erfüllt", S.ok ? "ja" : "nein", 1], ["Zusatzurlaub (½ Tag)", S.zuHalb ? "½ Tag" : "kein"]]);
@@ -1499,7 +1523,7 @@ function makeZuPdf(y) {
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {fMonat, makeAbrPdf, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+window.__az = {fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;
