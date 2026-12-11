@@ -44,6 +44,7 @@ button{cursor:pointer}
 .mini div{background:var(--chip);border-radius:10px;padding:6px 8px}
 .mini b{display:block;font-size:16px;white-space:nowrap}
 .chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+#serQ button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:8px 14px;font-size:15px;font-weight:700}#serQ button.on{background:var(--navy);color:#fff}
 .chips span{background:var(--chip);border-radius:999px;padding:4px 10px;font-size:13px;white-space:nowrap}
 .chips span.ok{background:light-dark(#D7F0DF,#173524);color:var(--good)}
 .chips span.warn{background:var(--accbg);color:var(--ink);font-weight:600}.chips span.warn,.chips span.ok{white-space:normal}
@@ -327,12 +328,22 @@ button{cursor:pointer}
   </div>
 </section>
 
+<div class="dlg" id="serDlg"><div class="box" style="max-height:90vh;overflow:auto">
+  <p id="serT" style="font-size:17px"></p>
+  <button class="btn" id="serOne" style="width:100%">Nur dieser Tag</button>
+  <p style="margin:14px 0 6px;font-weight:700">oder fortschreiben für</p>
+  <div class="chips" id="serQ" style="margin-bottom:8px"></div>
+  <label class="fld" style="margin:0"><span id="serNL">Anzahl Tage (Arbeitstage)</span><input id="serN" inputmode="numeric" placeholder="z. B. 10"></label>
+  <label style="display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:15px"><input type="checkbox" id="serOver" style="width:22px;height:22px"> Tage mit Einträgen auch umstellen</label>
+  <p class="note" id="serInfo" style="margin:10px 0 14px"></p>
+  <div class="row"><button class="btn small" id="serNo">Abbrechen</button><button class="btn pri small" id="serGo">Eintragen</button></div>
+</div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261211d"></script>
-<script src="jspdf.umd.min.js?v=20261211d"></script>
-<script src="app.js?v=20261211d"></script>
+<script src="calc.js?v=20261211e"></script>
+<script src="jspdf.umd.min.js?v=20261211e"></script>
+<script src="app.js?v=20261211e"></script>
 </body>
 </html>

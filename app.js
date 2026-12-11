@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.25";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Überträge & Konten";
+const APP_VERSION = "Version 1.26";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Urlaub/DA fortschreiben";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -608,8 +608,62 @@ function setField(f, v) {
 }
 function chipRow(el, list, val, f) {
   el.innerHTML = list.map(([v, l]) => `<button class="ch${v === val ? " on" : ""}" data-v="${esc(v)}">${l}</button>`).join("");
-  el.onclick = e => { const b = e.target.closest(".ch"); if (b) setField(f, b.dataset.v); };
+  el.onclick = e => { const b = e.target.closest(".ch"); if (!b) return;
+    if (f === "art" && SERIE_ARTEN.includes(b.dataset.v) && (dayRec(false).art || "") !== b.dataset.v) { serieOpen(b.dataset.v); return; }
+    setField(f, b.dataset.v); };
 }
+// Urlaub / DA fortschreiben: nur dieser Tag oder N Arbeitstage ab hier (Sa, So, Feiertage und dienstfreie Tage werden übersprungen)
+const SERIE_ARTEN = ["Urlaub", "DA"];
+let serArt = "", serStart = null;
+const hatEintrag = d => !!d && INPUTS.some(k => d[k] !== undefined && String(d[k]).trim() !== "" && !(k === "pause" && String(d[k]) === "0"));
+const kurzDat = d => WT[d.getDay()] + " " + pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + ".";
+function seriePlan(n, over) {
+  const L = [], sk = {we: 0, ft: 0, bel: 0}; let d = new Date(serStart), guard = 0;
+  while (L.length < n && guard++ < 800) {
+    const S = calcMonth(d.getFullYear(), d.getMonth() + 1).S, set = S.set;
+    if (frei(d, set)) { if (d.getDay() === 0 || d.getDay() === 6) sk.we++; else sk.ft++; }
+    else {
+      const rec = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()];
+      const eigen = d.getTime() === serStart.getTime();
+      if (!eigen && !over && hatEintrag(rec) && rec.art !== serArt) sk.bel++;
+      else L.push({d: new Date(d), abz: isNaN(set.abzugDA) ? set.regel : set.abzugDA});
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  return {L, sk};
+}
+function serieInfo() {
+  const n = parseInt($("serN").value, 10);
+  document.querySelectorAll("#serQ button").forEach(b => b.classList.toggle("on", +b.dataset.n === n));
+  if (!(n > 0)) { $("serInfo").textContent = "Anzahl antippen oder eintragen. Samstag, Sonntag und Feiertage zählen nicht mit und bleiben frei."; $("serGo").disabled = true; return; }
+  const {L, sk} = seriePlan(Math.min(n, 250), $("serOver").checked);
+  $("serGo").disabled = !L.length;
+  const teile = [sk.we ? sk.we + " Sa/So" : "", sk.ft ? sk.ft + " Feiertag/dienstfrei" : "", sk.bel ? sk.bel + " Tag" + (sk.bel > 1 ? "e" : "") + " mit Eintrag" : ""].filter(Boolean);
+  let t = `<b>${L.length} ${serArt === "DA" ? "DA-Tage" : "Urlaubstage"}</b>: ${kurzDat(L[0].d)} bis ${kurzDat(L[L.length - 1].d)}${L[L.length - 1].d.getFullYear()}`;
+  if (teile.length) t += `<br>übersprungen: ${teile.join(", ")}`;
+  if (serArt === "DA") { const sum = L.reduce((a, x) => a + x.abz, 0); t += `<br>Abzug je DA-Tag ${de(L[0].abz)} Std. (⚙︎ Stunden), zusammen ${de(sum)} Std.`; }
+  if (sk.bel) t += `<br><span style="color:var(--mute)">Tage mit anderem Eintrag bleiben, wie sie sind (Haken oben = auch umstellen).</span>`;
+  $("serInfo").innerHTML = t;
+}
+function serieOpen(art) {
+  serArt = art; serStart = new Date(cur.y, cur.m - 1, openDay);
+  $("serT").innerHTML = `<b>${art === "DA" ? "DA" : "Urlaub"}</b> ab ${["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"][serStart.getDay()]}, ${pad2(serStart.getDate())}.${pad2(serStart.getMonth() + 1)}.${serStart.getFullYear()}`;
+  $("serNL").textContent = "Anzahl " + (art === "DA" ? "DA-Tage" : "Urlaubstage") + " (nur Arbeitstage)";
+  $("serQ").innerHTML = [5, 10, 14, 15, 20, 30].map(n => `<button data-n="${n}">${n}</button>`).join("");
+  $("serN").value = ""; $("serOver").checked = false; serieInfo(); $("serDlg").classList.add("open");
+}
+$("serQ").onclick = e => { const b = e.target.closest("[data-n]"); if (b) { $("serN").value = b.dataset.n; serieInfo(); } };
+$("serN").addEventListener("input", serieInfo); $("serOver").addEventListener("change", serieInfo);
+$("serNo").onclick = () => $("serDlg").classList.remove("open");
+$("serOne").onclick = () => { $("serDlg").classList.remove("open"); setField("art", serArt); };
+$("serGo").onclick = () => {
+  const n = parseInt($("serN").value, 10); if (!(n > 0)) return;
+  const {L} = seriePlan(Math.min(n, 250), $("serOver").checked), keys = new Set();
+  L.forEach(({d}) => { const y = d.getFullYear(), m = d.getMonth() + 1, md = monthData(y, m, true); md.days[d.getDate()] = md.days[d.getDate()] || {}; md.days[d.getDate()].art = serArt; md.t = Date.now(); keys.add(mkey(y, m)); });
+  keys.forEach(k => persist("m-" + k));
+  $("serDlg").classList.remove("open"); fillDay(true); render();
+  toast(L.length + " " + (serArt === "DA" ? "DA-Tage" : "Urlaubstage") + " eingetragen bis " + kurzDat(L[L.length - 1].d) + L[L.length - 1].d.getFullYear());
+};
 function openDayFn(t) { openDay = t; fillDay(); openSheet("dayS"); $("dBody").scrollTop = 0; }
 function fillDay(keepInputs) {
   const t = openDay; if (!t) return;
