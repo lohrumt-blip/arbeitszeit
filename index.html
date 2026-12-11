@@ -44,7 +44,7 @@ button{cursor:pointer}
 .mini div{background:var(--chip);border-radius:10px;padding:6px 8px}
 .mini b{display:block;font-size:16px;white-space:nowrap}
 .chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
-#serQ button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:8px 14px;font-size:15px;font-weight:700}#serQ button.on{background:var(--navy);color:#fff}
+#serQ button,#stQ button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:8px 14px;font-size:15px;font-weight:700}#serQ button.on,#stQ button.on{background:var(--navy);color:#fff}
 .chips span{background:var(--chip);border-radius:999px;padding:4px 10px;font-size:13px;white-space:nowrap}
 .chips span.ok{background:light-dark(#D7F0DF,#173524);color:var(--good)}
 .chips span.warn{background:var(--accbg);color:var(--ink);font-weight:600}.chips span.warn,.chips span.ok{white-space:normal}
@@ -335,15 +335,23 @@ button{cursor:pointer}
   <div class="chips" id="serQ" style="margin-bottom:8px"></div>
   <label class="fld" style="margin:0"><span id="serNL">Anzahl Tage (Arbeitstage)</span><input id="serN" inputmode="numeric" placeholder="z. B. 10"></label>
   <label style="display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:15px"><input type="checkbox" id="serOver" style="width:22px;height:22px"> Tage mit Einträgen auch umstellen</label>
+  <p class="note" style="margin:4px 0 0 30px">Ohne Haken bleiben Tage, an denen schon etwas anderes steht (z. B. ein geplanter Dienst mit Uhrzeiten oder ein Termin), so wie sie sind und werden übersprungen. Mit Haken bekommen auch diese Tage die Art Urlaub bzw. DA. Eingetragene Uhrzeiten werden dabei nicht gelöscht, sie zählen nur nicht mehr.</p>
   <p class="note" id="serInfo" style="margin:10px 0 14px"></p>
   <div class="row"><button class="btn small" id="serNo">Abbrechen</button><button class="btn pri small" id="serGo">Eintragen</button></div>
+</div></div>
+<div class="dlg" id="stDlg"><div class="box">
+  <p id="stT" style="font-size:17px"></p>
+  <p class="note" style="margin:0 0 8px">Wie lange war der Sporttreff? Die Stunden kommen zum Ist dazu, auch zusätzlich zu einem Dienst am selben Tag.</p>
+  <div class="chips" id="stQ" style="margin-bottom:8px"></div>
+  <label class="fld" style="margin:0"><span>Stunden</span><input id="stN" inputmode="decimal" placeholder="z. B. 0,5"></label>
+  <div class="row" style="margin-top:14px"><button class="btn small" id="stDel">Entfernen</button><button class="btn small" id="stNo">Abbrechen</button><button class="btn pri small" id="stGo">Übernehmen</button></div>
 </div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261211e"></script>
-<script src="jspdf.umd.min.js?v=20261211e"></script>
-<script src="app.js?v=20261211e"></script>
+<script src="calc.js?v=20261211g"></script>
+<script src="jspdf.umd.min.js?v=20261211g"></script>
+<script src="app.js?v=20261211g"></script>
 </body>
 </html>

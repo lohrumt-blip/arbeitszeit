@@ -7,15 +7,15 @@ const pad2 = n => (n < 10 ? "0" : "") + n;
 const mkey = (y, m) => y + "-" + pad2(m);
 const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["frei","frei"],["Freizeitausgleich","Freizeit­ausgleich"],["Mobiles Arbeiten","Mobiles Arbeiten"]];
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
-const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso"];
+const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.26";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Urlaub/DA fortschreiben";
+const APP_VERSION = "Version 1.28";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Feiertage im F-Tag-Abgleich";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa und So", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
+Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
   set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
@@ -136,6 +136,12 @@ function hundExtra(d) {
   const v = f => { const n = num(x[f]); return isNaN(n) ? 0 : n; };
   return Math.max(0, v("htz") + v("hso"));
 }
+// Sporttreff: Stunden pro Tag (0,5 … 4), kommen zum Ist dazu (auch neben einem Dienst), außer Ist steht von Hand
+function sportStd(d) {
+  if (!curDays) return 0; const t = d.getDate(), x = curDays[t]; if (!x) return 0;
+  const o = curOV && curOV[t]; if (o && o.i !== null) return 0;
+  const n = num(x.st); return isNaN(n) || n <= 0 ? 0 : n;
+}
 function hundAE() {
   if (!hundAn()) return 0;
   const v = num(setting(setting("set_hundort") === "im Zwinger" ? "set_hundae2" : "set_hundae1")); return isNaN(v) ? 0 : v;
@@ -156,6 +162,7 @@ window.rechneTag = function (d, inp0, set) {
   }
   const hh = hundTag(d, inp0, r, set), hx = hundExtra(d);
   if (hh + hx > 0) { r.ist += hh + hx; r.saldo = r.ist - r.soll; r.hund = hh + hx; r.hundX = hx; }
+  const sp = sportStd(d); if (sp > 0) { r.ist += sp; r.saldo = r.ist - r.soll; r.sport = sp; }
   if (curDet) curDet[d.getDate()] = Object.assign({}, r, duzTeile(d, inp, set), {art: inp.art});
   return r;
 };
@@ -197,6 +204,7 @@ function calcMonth(y, m, depth) {
   const det = {}; curDet = det;
   curDays = md.days; const ovMap = {}; curOV = ovMap; for (let t = 1; t <= 31; t++) { const o = dayOV(md.days[t]); if (o) curOV[t] = o; }
   let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; curDays = null; }
+  S.sportStd = Object.keys(det).reduce((a, t) => a + (det[t].sport || 0), 0);
   S.hundStd = Object.keys(det).reduce((a, t) => a + (det[t].hund || 0), 0);
   S.hundAE = hasData(md) ? hundAE() : 0; S.gesamt += S.hundAE; out.sum_gesamt = de(S.gesamt);
   S.st = steuerMonat(S, det);
@@ -546,7 +554,7 @@ function render() {
     "Nacht " + de(S.nacht) + " Std.", "DuZ " + de(S.duz) + " €", "Tagegeld " + de(S.tg) + " € (" + S.tgTage + " T.)",
     `<span class="${S.paare >= S.set.paare ? "ok" : ""}">Dienstpaare ${S.paare} von ${S.set.paare}</span>`,
     "Zulagen " + de(S.gesamt) + " € brutto · " + de(S.st.netto) + " € netto",
-    (() => { const F = fMonat(cur.y, cur.m), b = fBilanz(cur.y, cur.m); return `<span class="${Math.abs(b) < 1e-9 ? "ok" : "warn"}">Wochenende ${F.we} : F-Tage ${F.f} · ${esc(fText(b))}</span>`; })()
+    (() => { const F = fMonat(cur.y, cur.m), b = fBilanz(cur.y, cur.m); return `<span class="${Math.abs(b) < 1e-9 ? "ok" : "warn"}">${(setting("set_fwe") === "Sa und So" ? "Wochenende" : "Wochenende/Feiertag")} ${F.we} : F-Tage ${F.f} · ${esc(fText(b))}</span>`; })()
   ].map(x => x.startsWith("<span") ? x : "<span>" + esc(x) + "</span>").join("");
   const yr = calcYear(cur.y, 0, cur.m);
   const rows = [["Überstunden", carry.ue, S.ueber, "ue", deS], ["Nachtstd. (Zulage)", carry.nvor, S.nUeb, "nvor", de], ["Zusatzurlaub (Std.)", carry.zuvor, S.zuUeb, "zuvor", de]];
@@ -571,6 +579,7 @@ function render() {
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
+    if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
     if (isKrPlan(d)) tags.push("Krank: " + krPlanArt() + ", keine Zulagen");
     else if (hasT && ABW_ARTEN.includes(art)) tags.push("Zeiten zählen nicht");
     else if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
@@ -609,6 +618,7 @@ function setField(f, v) {
 function chipRow(el, list, val, f) {
   el.innerHTML = list.map(([v, l]) => `<button class="ch${v === val ? " on" : ""}" data-v="${esc(v)}">${l}</button>`).join("");
   el.onclick = e => { const b = e.target.closest(".ch"); if (!b) return;
+    if (f === "art" && b.dataset.v === "__st") { stOpen(); return; }
     if (f === "art" && SERIE_ARTEN.includes(b.dataset.v) && (dayRec(false).art || "") !== b.dataset.v) { serieOpen(b.dataset.v); return; }
     setField(f, b.dataset.v); };
 }
@@ -641,8 +651,7 @@ function serieInfo() {
   const teile = [sk.we ? sk.we + " Sa/So" : "", sk.ft ? sk.ft + " Feiertag/dienstfrei" : "", sk.bel ? sk.bel + " Tag" + (sk.bel > 1 ? "e" : "") + " mit Eintrag" : ""].filter(Boolean);
   let t = `<b>${L.length} ${serArt === "DA" ? "DA-Tage" : "Urlaubstage"}</b>: ${kurzDat(L[0].d)} bis ${kurzDat(L[L.length - 1].d)}${L[L.length - 1].d.getFullYear()}`;
   if (teile.length) t += `<br>übersprungen: ${teile.join(", ")}`;
-  if (serArt === "DA") { const sum = L.reduce((a, x) => a + x.abz, 0); t += `<br>Abzug je DA-Tag ${de(L[0].abz)} Std. (⚙︎ Stunden), zusammen ${de(sum)} Std.`; }
-  if (sk.bel) t += `<br><span style="color:var(--mute)">Tage mit anderem Eintrag bleiben, wie sie sind (Haken oben = auch umstellen).</span>`;
+  if (serArt === "DA") { const sum = L.reduce((a, x) => a + x.abz, 0); t = `<span style="display:block;font-size:20px;font-weight:800;color:var(--bad);margin-bottom:4px">Minusstunden: −${de(sum)} Std.</span>` + t + `<br>${L.length} × ${de(L[0].abz)} Std. Abzug je DA-Tag (⚙︎ Stunden)`; }
   $("serInfo").innerHTML = t;
 }
 function serieOpen(art) {
@@ -664,6 +673,18 @@ $("serGo").onclick = () => {
   $("serDlg").classList.remove("open"); fillDay(true); render();
   toast(L.length + " " + (serArt === "DA" ? "DA-Tage" : "Urlaubstage") + " eingetragen bis " + kurzDat(L[L.length - 1].d) + L[L.length - 1].d.getFullYear());
 };
+function stOpen() {
+  const d = dayRec(false), dt = new Date(cur.y, cur.m - 1, openDay), v = num(d.st);
+  $("stT").innerHTML = `<b>Sporttreff</b> am ${kurzDat(dt)}${dt.getFullYear()}`;
+  $("stN").value = v > 0 ? String(d.st) : "";
+  const mark = () => { const n = num($("stN").value); document.querySelectorAll("#stQ button").forEach(b => b.classList.toggle("on", num(b.dataset.h) === n)); };
+  $("stQ").innerHTML = ["0,5", "1", "1,5", "2", "2,5", "3", "3,5", "4"].map(h => `<button data-h="${h}">${h}</button>`).join("");
+  $("stQ").onclick = e => { const b = e.target.closest("[data-h]"); if (b) { $("stN").value = b.dataset.h; mark(); } };
+  $("stN").oninput = mark; mark(); $("stDel").hidden = !(v > 0); $("stDlg").classList.add("open");
+}
+$("stNo").onclick = () => $("stDlg").classList.remove("open");
+$("stDel").onclick = () => { $("stDlg").classList.remove("open"); setField("st", ""); };
+$("stGo").onclick = () => { const n = num($("stN").value); if (isNaN(n) || n < 0 || n > 24) { toast("Bitte Stunden eintragen, z. B. 0,5."); return; } $("stDlg").classList.remove("open"); setField("st", n > 0 ? String($("stN").value).trim() : ""); };
 function openDayFn(t) { openDay = t; fillDay(); openSheet("dayS"); $("dBody").scrollTop = 0; }
 function fillDay(keepInputs) {
   const t = openDay; if (!t) return;
@@ -673,6 +694,7 @@ function fillDay(keepInputs) {
   const wd = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"][dt.getDay()];
   $("dTitle").innerHTML = esc(wd + ", " + pad2(t) + "." + pad2(cur.m) + "." + cur.y) + `<small>${esc(out[p + "feiertag"] || (dt.getDay() === 6 ? "Samstag" : dt.getDay() === 0 ? "Sonntag" : "Werktag · Soll " + (out[p + "soll"] || "0")))}</small>`;
   chipRow($("dArt"), [["", "– leer"]].concat(ARTEN), d.art || "", "art");
+  { const sv = num(d.st); $("dArt").insertAdjacentHTML("beforeend", `<button class="ch${sv > 0 ? " on" : ""}" data-v="__st">Sporttreff${sv > 0 ? " " + nf(sv) + " Std." : " …"}</button>`); }
   chipRow($("dPause"), [["0", "keine"], ["30", "30 Min."], ["45", "45 Min."]], String(d.pause || "0"), "pause");
   chipRow($("dTermin"), TERMINE, d.termin || "", "termin");
   if (!keepInputs) {
@@ -877,8 +899,8 @@ function fillKont() {
     fr("Übertrag aus " + von + hand("nvor"), de(carry.nvor)) + fr("+ Nachtstunden " + MONATE_ANZ[m - 1] + (S.ok ? "" : " <span class='m'>(nicht erfüllt)</span>"), de(S.ok ? S.nacht : 0)) +
     fr("= Übertrag → " + nach, de(S.nUeb), "end") +
     det("Stand ändern", leer + ci("nvor", "Nachtstd.-Übertrag (Std.)", carry.manual.nvor ? "von Hand · automatisch wäre " + de(carry.auto.nvor) : "automatisch", de(carry.auto.nvor)) + `<h4>Jahresanfang ${y}</h4>` + yIn("nvor")) + `</div>`;
-  h += `<div class="kk a-f" id="k-f"><h3><i>F</i>Wochenende : F-Tage</h3><p class="sub">für jeden Dienst an ${esc(setting("set_fwe"))} ein F-Tag</p>` +
-    fr("offen aus " + (m === 1 ? "Vorjahr " + (y - 1) : MONATE_ANZ[m - 2]), nf(fVor)) + fr("+ Wochenenddienste " + MONATE_ANZ[m - 1], String(F.we)) + fr("− F-Tage genommen", String(F.f)) +
+  h += `<div class="kk a-f" id="k-f"><h3><i>F</i>Wochenende/Feiertag : F-Tage</h3><p class="sub">für jeden Dienst an ${esc(setting("set_fwe"))} ein F-Tag</p>` +
+    fr("offen aus " + (m === 1 ? "Vorjahr " + (y - 1) : MONATE_ANZ[m - 2]), nf(fVor)) + fr("+ Dienste an " + esc(setting("set_fwe")) + " " + MONATE_ANZ[m - 1], String(F.we)) + fr("− F-Tage genommen", String(F.f)) +
     fr("= offen", nf(fEnde), "end") + `<p class="note">${esc(fText(fEnde))}</p>` +
     det("Stand ändern", `<h4>Jahresanfang ${y}</h4>` + yIn("fvj")) + `</div>`;
   $("kBody").innerHTML = h;
@@ -1167,7 +1189,7 @@ function makePdf(y, m) {
   const yTop = 118; let ys0 = yTop;
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
   const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
-    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
+    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.sportStd ? [["davon Sporttreff", nn(S.sportStd)]] : []).concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
   const e2 = ys0 = block(bx(1), ys0 + 7, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
     ["Tagegeld (" + tgTxt + ")", nn(S.tg)]].concat(S.hundAE ? [["Aufwandsentsch. Diensthund", nn(S.hundAE)]] : []).concat([["Gesamtbrutto Monat", eu(S.gesamt), 1],
     ["davon steuerfrei / steuerpflichtig", nn(S.st.frei) + " / " + nn(S.st.pfl)], ["Lohnsteuer + KiSt + Soli" + (S.st.Q.genau ? "" : " (" + nf(S.st.Q.lst) + " %)"), "- " + nn(S.st.abz)],
@@ -1178,7 +1200,7 @@ function makePdf(y, m) {
 
   const tm = S.termin;
   const K = yr.konto[m - 1];
-  const f1b = ys0 = block(bx(0), ys0 + 7, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f], ["Wochenende : F-Tage (" + fText(fBilanz(y, m)).replace(" ✔", "") + ")", fMonat(y, m).we + " : " + S.f, Math.abs(fBilanz(y, m)) > 1e-9],
+  const f1b = ys0 = block(bx(0), ys0 + 7, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f], [(setting("set_fwe") === "Sa und So" ? "Wochenende" : "Wochenende/Feiertag") + " : F-Tage (" + fText(fBilanz(y, m)).replace(" ✔", "") + ")", fMonat(y, m).we + " : " + S.f, Math.abs(fBilanz(y, m)) > 1e-9],
     ["Zusatzurlaub " + nf(K.zuStart + K.plus) + " - " + nf(K.ausZu) + " genommen" + (K.manZu ? " (eingetr.)" : ""), nf(K.zuEnde)],
     ["Erholungsurlaub " + nf(K.erStart) + " - " + nf(K.ausEr) + " genommen" + (K.manEr ? " (eingetr.)" : ""), nf(K.erEnde)],
     ["= Resturlaub Monatsende", nf(K.ende), 1]]);
