@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.30";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Hundeübung";
+const APP_VERSION = "Version 1.31";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · PDF-Auswahl";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1147,12 +1147,38 @@ async function deliver(blob, filename, title) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) { toast("Speichern ist hier leider nicht möglich."); }
 }
-$("pdfBtn").onclick = () => {
+// PDF-Knopf: alle PDFs an einer Stelle (Monat wählbar)
+let pY = cur.y, pM = cur.m;
+function fillPdf() {
+  const y = pY, m = pM, mn = MONATE_ANZ[m - 1] + " " + y;
+  $("pTitle").innerHTML = "PDF<small>" + mn + "</small>";
+  let besOk = false; try { const R = calcMonth(y, m); besOk = !!gesamtAbr(abrechnung(R.S, R.det)); } catch (e) {}
+  const it = (k, ic, t, sub, a, off) => `<button class="pl${off ? " off" : ""}" data-pdf="${k}" style="--a:${a}"><i>${ic}</i><span>${esc(t)}<small>${esc(sub)}</small></span><b>›</b></button>`;
+  $("pBody").innerHTML = `<p class="note" style="margin:0 0 6px">Antippen = PDF erstellen. Danach im Teilen-Menü Mail, Drucken oder „In Dateien sichern“ wählen. Mit ‹ › den Monat wechseln.</p>` +
+    `<div class="phd">${esc(mn)}</div>` +
+    it("mon", "🗓", "Arbeitszeitnachweis " + MONATE_ANZ[m - 1], "Stunden, Tage, Zulagen, Urlaub, Überträge · A4 quer", "light-dark(#1f5fbf,#5b9bf0)") +
+    it("zul", "💶", "Zulagen " + MONATE_ANZ[m - 1], "DuZ, Zulage wechselnde Zeiten, Tagegeld · brutto und netto", "light-dark(#b5651d,#e0954f)") +
+    it("abr", "🧾", "Monatsabrechnung " + MONATE_ANZ[m - 1], besOk ? "Gehalt + Zulagen, wie die Bezügemitteilung" : "Erst ⚙︎ → Einkommen → Gehalt mitrechnen = Ja", "light-dark(#1e8a4c,#46c07a)", !besOk) +
+    `<div class="phd">Jahr ${y}</div>` +
+    it("jahr", "📊", "Jahresübersicht " + y, "alle Monate, Urlaub, Zusatzurlaub, F-Tage · A4 quer", "light-dark(#7a3fc4,#a97be8)") +
+    it("zu", "☾", "Zusatzurlaub-Nachweis " + y, "§ 12 EUrlV, Aufbau wie die Liste der Dienststelle", "light-dark(#7a3fc4,#a97be8)");
+}
+$("pBody").addEventListener("click", e => {
+  const b = e.target.closest("[data-pdf]"); if (!b) return;
+  const y = pY, m = pM, mn = MONATE_ANZ[m - 1] + " " + y;
   try {
-    const {blob, name} = makePdf(cur.y, cur.m);
-    deliver(blob, name, "Arbeitszeit " + MONATE_ANZ[cur.m - 1] + " " + cur.y);
-  } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); }
-};
+    let r, t;
+    if (b.dataset.pdf === "mon") { r = makePdf(y, m); t = "Arbeitszeit " + mn; }
+    else if (b.dataset.pdf === "zul") { r = makeZulPdf(y, m); t = "Zulagen " + mn; }
+    else if (b.dataset.pdf === "abr") { if (b.classList.contains("off")) { toast("Zuerst unter ⚙︎ → Einkommen „Gehalt mitrechnen“ auf Ja stellen und Beträge eintragen."); return; } r = makeAbrPdf(y, m); t = "Monatsabrechnung " + mn; }
+    else if (b.dataset.pdf === "jahr") { r = makeYearPdf(y); t = "Jahresübersicht " + y; }
+    else if (b.dataset.pdf === "zu") { r = makeZuPdf(y); t = "Zusatzurlaub " + y; }
+    deliver(r.blob, r.name, t);
+  } catch (er) { console.error(er); toast("PDF konnte nicht erstellt werden."); }
+});
+$("pPrev").onclick = () => { if (--pM < 1) { pM = 12; pY--; } fillPdf(); };
+$("pNext").onclick = () => { if (++pM > 12) { pM = 1; pY++; } fillPdf(); };
+$("pdfBtn").onclick = () => { pY = cur.y; pM = cur.m; fillPdf(); openSheet("pdfS"); $("pBody").scrollTop = 0; };
 
 // ---------- PDF (Aufbau wie das ausfüllbare Monatsformular)
 // Monats-PDF: eine A4-Seite hoch – oben die Summen übersichtlich gegliedert, darunter alle Tage
