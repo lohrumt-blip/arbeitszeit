@@ -230,6 +230,14 @@ button{cursor:pointer}
         </div>
         <p class="note" style="margin:8px 0 0">Leer = aus den Zeiten berechnet (oder fester Wert aus ⚙︎). Netto zählt bei Dienst/AD/B auch als Ist. Ist ersetzt das Ist ganz. Ausschalten unter ⚙︎ Einstellungen.</p>
       </div>
+      <div class="sec" id="hundSec">
+        <h3>Hundewesen: zusätzliche Zeiten</h3>
+        <div class="grid2">
+          <label class="fld" style="margin:0"><span>Tierarzt (Std.)</span><input id="htz" inputmode="decimal" placeholder="z. B. 1,5"></label>
+          <label class="fld" style="margin:0"><span>Sonstiges mit Hund (Std.)</span><input id="hso" inputmode="decimal" placeholder="z. B. 0,5"></label>
+        </div>
+        <p class="note" style="margin:8px 0 0">Wird zusätzlich zu den Ist-Stunden gezählt (auch an freien Tagen). Ein- und ausschalten unter ⚙︎ Hundewesen.</p>
+      </div>
       <div class="sec">
         <label class="fld"><span>Stunden-Korrektur +/− (z. B. 1,5 oder −0,5)</span>
           <div class="step"><button id="plusMinus" aria-label="0,25 weniger">−</button><input id="plus" inputmode="decimal" placeholder="0"><button id="plusPlus" aria-label="0,25 mehr">+</button></div></label>
@@ -301,8 +309,8 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261211a"></script>
-<script src="jspdf.umd.min.js?v=20261211a"></script>
-<script src="app.js?v=20261211a"></script>
+<script src="calc.js?v=20261211c"></script>
+<script src="jspdf.umd.min.js?v=20261211c"></script>
+<script src="app.js?v=20261211c"></script>
 </body>
 </html>

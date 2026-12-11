@@ -7,10 +7,10 @@ const pad2 = n => (n < 10 ? "0" : "") + n;
 const mkey = (y, m) => y + "-" + pad2(m);
 const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["frei","frei"],["Freizeitausgleich","Freizeit­ausgleich"],["Mobiles Arbeiten","Mobiles Arbeiten"]];
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
-const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman"];
+const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.22";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Hundewesen";
+const APP_VERSION = "Version 1.24";
+const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · Hundewesen mit Tierarzt/Sonstiges";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -128,6 +128,14 @@ function hundTag(d, inp, r, set) {
   if (w === "Mo–Fr (Arbeitstage)") return frei(d, set) ? 0 : min / 60;
   return r.hatZeit ? min / 60 : 0; // Diensttage = Tage mit Uhrzeiten (oder Mobiles Arbeiten)
 }
+// zusätzliche Hundezeiten pro Tag (Tierarzt, Sonstiges) – zählen immer zum Ist, außer Ist steht von Hand
+function hundExtra(d) {
+  if (!hundAn() || !curDays) return 0;
+  const t = d.getDate(), x = curDays[t]; if (!x) return 0;
+  const o = curOV && curOV[t]; if (o && o.i !== null) return 0;
+  const v = f => { const n = num(x[f]); return isNaN(n) ? 0 : n; };
+  return Math.max(0, v("htz") + v("hso"));
+}
 function hundAE() {
   if (!hundAn()) return 0;
   const v = num(setting(setting("set_hundort") === "im Zwinger" ? "set_hundae2" : "set_hundae1")); return isNaN(v) ? 0 : v;
@@ -146,8 +154,8 @@ window.rechneTag = function (d, inp0, set) {
     }
     r.saldo = r.ist - r.soll; r.krPlan = true;
   }
-  const hh = hundTag(d, inp0, r, set);
-  if (hh > 0) { r.ist += hh; r.saldo = r.ist - r.soll; r.hund = hh; }
+  const hh = hundTag(d, inp0, r, set), hx = hundExtra(d);
+  if (hh + hx > 0) { r.ist += hh + hx; r.saldo = r.ist - r.soll; r.hund = hh + hx; r.hundX = hx; }
   if (curDet) curDet[d.getDate()] = Object.assign({}, r, duzTeile(d, inp, set), {art: inp.art});
   return r;
 };
@@ -617,7 +625,9 @@ function fillDay(keepInputs) {
     ["b1", "e1", "b2", "e2"].forEach(f => $(f).value = d[f] || "");
     $("plus").value = d.plus || ""; $("bem").value = d.bem || "";
     $("nman").value = d.nman || ""; $("iman").value = d.iman || "";
+    $("htz").value = d.htz || ""; $("hso").value = d.hso || "";
   }
+  $("hundSec").hidden = !hundAn();
   $("manSec").hidden = !manOn();
   let ov = calcMonth(cur.y, cur.m).ov[t]; ov = ov ? Object.assign({}, ov) : null;
   $("nman").placeholder = ov && ov.fest && !ov.festAus ? "fest " + String(setting("set_nfest")).replace(".", ",") : "automatisch";
@@ -684,7 +694,7 @@ $("dBody").addEventListener("click", e => {
 $("plus").addEventListener("input", () => { const d = dayRec(true); d.plus = $("plus").value.trim(); touch(); fillDay(true); });
 function stepPlus(dx) { let v = num($("plus").value); if (isNaN(v)) v = 0; v = Math.round((v + dx) * 100) / 100; $("plus").value = v ? String(v).replace(".", ",") : ""; $("plus").dispatchEvent(new Event("input")); }
 $("plusMinus").onclick = () => stepPlus(-0.25); $("plusPlus").onclick = () => stepPlus(0.25);
-["nman", "iman"].forEach(f => $(f).addEventListener("input", () => { const d = dayRec(true); d[f] = $(f).value.trim(); touch(); fillDay(true); }));
+["nman", "iman", "htz", "hso"].forEach(f => $(f).addEventListener("input", () => { const d = dayRec(true); d[f] = $(f).value.trim(); touch(); fillDay(true); }));
 $("bem").addEventListener("input", () => { const d = dayRec(true); d.bem = $("bem").value; touch(); });
 $("zweitBtn").onclick = () => { $("zweit").hidden = false; $("zweitBtn").hidden = true; $("b2").focus(); };
 $("dPrev").onclick = () => { if (openDay > 1) { openDay--; fillDay(); $("dBody").scrollTop = 0; } };
@@ -809,12 +819,14 @@ function fillSettings() {
       h += `<div class="set"${opts === "text" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? `<small>${esc(info)}</small>` : ""}</div>${ctl}</div>`;
     });
     h += `</div>`;
+    if (g === "Hundewesen") h += hzHtml();
   });
   h += `<div class="sec"><h3>Sicherung</h3><p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
     <button class="btn ghost" id="setReset" style="width:100%;margin-top:6px">Alle Sätze auf Standard zurücksetzen</button>
     <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p></div>`;
   $("setBody").innerHTML = h;
+  hzWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
     const keep = {}; ["set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
@@ -825,6 +837,43 @@ $("setBody").addEventListener("change", e => {
   const i = e.target.closest("[data-s]"); if (!i) return;
   state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render();
 });
+// Hundewesen: zusätzliche Zeiten mit Datum (Tierarzt / Sonstiges) – landen beim jeweiligen Tag (Felder htz/hso)
+const HZ = [["htz", "Tierarzt"], ["hso", "Sonstiges mit Hund"]];
+function hzListe(y) {
+  const L = [];
+  for (let m = 1; m <= 12; m++) { const md = state.months[mkey(y, m)]; if (!md || !md.days) continue;
+    Object.keys(md.days).map(Number).sort((a, b) => a - b).forEach(t => HZ.forEach(([f, l]) => { const v = num(md.days[t][f]); if (!isNaN(v) && v > 0) L.push({y, m, t, f, l, v}); })); }
+  return L;
+}
+function hzHtml() {
+  const L = hzListe(cur.y), heute = new Date(), dflt = cur.y + "-" + pad2(cur.m) + "-" + pad2(cur.y === heute.getFullYear() && cur.m === heute.getMonth() + 1 ? heute.getDate() : 1);
+  return `<div class="sec" id="hzSec"><h3>Hundewesen: zusätzliche Zeiten</h3>
+    <p class="note" style="margin:0 0 8px">Tierarzt oder sonstige Termine mit dem Hund. Die Stunden kommen an diesem Tag zum Ist dazu${hundAn() ? "" : " (erst wenn „Diensthundeführer“ auf Ja steht)"}.</p>
+    <div class="set" style="grid-template-columns:1fr"><div class="lt">Datum</div><input type="date" id="hzD" value="${dflt}"></div>
+    <div class="set"><div class="lt">Art</div><select id="hzA">${HZ.map(([f, l]) => `<option value="${f}">${esc(l)}</option>`).join("")}</select></div>
+    <div class="set"><div class="lt">Stunden<small>z. B. 1,5 · steht am Tag schon ein Wert, wird er ersetzt</small></div><input id="hzS" inputmode="decimal" placeholder="z. B. 1,5"></div>
+    <button class="btn" id="hzAdd" style="width:100%;margin-top:6px">Eintragen</button>
+    <div style="margin-top:10px">${L.length ? L.map(x => `<div class="set"><div class="lt">${WT[new Date(x.y, x.m - 1, x.t).getDay()]} ${pad2(x.t)}.${pad2(x.m)}.${x.y}<small>${esc(x.l)}</small></div><div style="display:flex;gap:8px;align-items:center;justify-content:flex-end"><b style="white-space:nowrap">${de(x.v)} Std.</b><button class="btn ghost" data-hzdel="${x.y}|${x.m}|${x.t}|${x.f}" style="padding:6px 10px">✕</button></div></div>`).join("")
+      : `<p class="note" style="margin:0">Noch keine Einträge ${cur.y}.</p>`}</div></div>`;
+}
+function hzWire() {
+  if (!$("hzAdd")) return;
+  $("hzAdd").onclick = () => {
+    const dv = $("hzD").value, v = num($("hzS").value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dv)) { toast("Bitte ein Datum wählen."); return; }
+    if (isNaN(v) || v <= 0) { toast("Bitte Stunden eintragen, z. B. 1,5."); return; }
+    const [y, m, t] = dv.split("-").map(Number), md = monthData(y, m, true);
+    md.days[t] = md.days[t] || {}; md.days[t][$("hzA").value] = String($("hzS").value).trim(); md.t = Date.now(); persist("m-" + mkey(y, m));
+    toast("Eingetragen: " + pad2(t) + "." + pad2(m) + "." + y); fillSettings(); render();
+  };
+  document.querySelectorAll("[data-hzdel]").forEach(b => b.onclick = () => {
+    const [y, m, t, f] = b.dataset.hzdel.split("|"), Y = +y, M = +m, T = +t;
+    confirmDlg("Eintrag vom " + pad2(T) + "." + pad2(M) + "." + Y + " löschen?", "Löschen", () => {
+      const md = monthData(Y, M, true), d = md.days[T]; if (d) { delete d[f]; if (!INPUTS.some(k => d[k] !== undefined && String(d[k]).trim() !== "" && !(k === "pause" && String(d[k]) === "0"))) delete md.days[T]; }
+      md.t = Date.now(); persist("m-" + mkey(Y, M)); fillSettings(); render();
+    });
+  });
+}
 $("setBtn").onclick = () => { fillSettings(); openSheet("setS"); };
 
 // ---------- Jahr (wie Blatt „Jahresübersicht“)
@@ -1000,7 +1049,7 @@ function makePdf(y, m) {
   const yTop = 118; let ys0 = yTop;
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
   const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
-    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.hundStd ? [["davon Hundepflege", nn(S.hundStd)]] : []));
+    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
   const e2 = ys0 = block(bx(1), ys0 + 7, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
     ["Tagegeld (" + tgTxt + ")", nn(S.tg)]].concat(S.hundAE ? [["Aufwandsentsch. Diensthund", nn(S.hundAE)]] : []).concat([["Gesamtbrutto Monat", eu(S.gesamt), 1],
     ["davon steuerfrei / steuerpflichtig", nn(S.st.frei) + " / " + nn(S.st.pfl)], ["Lohnsteuer + KiSt + Soli" + (S.st.Q.genau ? "" : " (" + nf(S.st.Q.lst) + " %)"), "- " + nn(S.st.abz)],
