@@ -5,12 +5,12 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad2 = n => (n < 10 ? "0" : "") + n;
 const mkey = (y, m) => y + "-" + pad2(m);
-const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["frei","frei"],["Freizeitausgleich","Freizeit­ausgleich"],["Mobiles Arbeiten","Mobiles Arbeiten"]];
+const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["DH","DH (Diensthund)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["frei","frei"],["Freizeitausgleich","Freizeit­ausgleich"],["Mobiles Arbeiten","Mobiles Arbeiten"]];
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
-const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
+const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","dh"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.63";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Private Termine mit Erinnerung und im Kalender-Export";
+const APP_VERSION = "Version 1.64";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Neue Art DH (Diensthund) mit frei eintragbaren Stunden";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -160,6 +160,10 @@ window.rechneTag = function (d, inp0, set) {
     }
     r.saldo = r.ist - r.soll; r.krPlan = true;
   }
+  // 1.64: Art „DH“ (Diensthund, z. B. Tierarzt) = Dienstzeit: Uhrzeiten (netto) und/oder frei eingetragene Stunden, kein Tagegeld
+  if ((inp0.art || "") === "DH") { const o = curOV && curOV[d.getDate()];
+    let h = num((curDays && curDays[d.getDate()] || {}).dh); if (isNaN(h) || h < 0) h = 0; let p = num(inp0.plus); if (isNaN(p)) p = 0;
+    const basis = r.hatZeit ? r.netto : 0; r.dh = basis + h; if (!(o && o.i !== null)) r.ist = basis + h + p; r.saldo = r.ist - r.soll; r.tg = 0; }
   const hh = hundTag(d, inp0, r, set), hx = hundExtra(d);
   if (hh + hx > 0) { r.ist += hh + hx; r.saldo = r.ist - r.soll; r.hund = hh + hx; r.hundX = hx; }
   const sp = sportStd(d); if (sp > 0) { r.ist += sp; r.saldo = r.ist - r.soll; r.sport = sp; }
@@ -207,6 +211,7 @@ function calcMonth(y, m, depth) {
   let S; try { S = rechneAlles(n => vals[n] === undefined ? "" : vals[n], (n, v) => out[n] = v, (t, a) => sty[t] = a); } finally { curOV = null; curDet = null; curDays = null; }
   S.hundUebStd = Object.keys(det).reduce((a, t) => a + (det[t].hundUeb || 0), 0);
   S.sportStd = Object.keys(det).reduce((a, t) => a + (det[t].sport || 0), 0);
+  S.dhStd = Object.keys(det).reduce((a, t) => a + (det[t].dh || 0), 0);
   S.hundStd = Object.keys(det).reduce((a, t) => a + (det[t].hund || 0), 0);
   S.hundAE = hasData(md) ? hundAE() : 0; S.gesamt += S.hundAE; out.sum_gesamt = de(S.gesamt);
   S.st = steuerMonat(S, det);
@@ -391,7 +396,7 @@ function yearIn(y, depth) {
   memo.set(k, r); return r;
 }
 // F-Tage: für jeden Dienst an einem Wochenendtag (Sa/So, auf Wunsch auch Feiertag) ist ein F-Tag zu nehmen
-const F_ARTEN = ["", "Dienst", "AD", "B", "Mobiles Arbeiten"];
+const F_ARTEN = ["", "Dienst", "AD", "B", "DH", "Mobiles Arbeiten"];
 function fMonat(y, m, depth) {
   const {S, out} = calcMonth(y, m, depth), md = monthData(y, m), mitFt = setting("set_fwe") === "Sa, So und Feiertage";
   let we = 0; const tage = [];
@@ -672,6 +677,7 @@ function render() {
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (det[t] && det[t].hundUeb) tags.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
     if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
+    if (art === "DH" && det[t] && det[t].dh) tags.push("🐕 DH " + de(det[t].dh) + " Std.");
     if (isKrPlan(d)) tags.push("Krank: " + krPlanArt() + ", keine Zulagen");
     else if (hasT && ABW_ARTEN.includes(art)) tags.push("Zeiten zählen nicht");
     else if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
@@ -870,6 +876,7 @@ function fillDay(keepInputs) {
   chipRow($("dArt"), [["", "– leer"]].concat(ARTEN), d.art || "", "art");
   { const sv = num(d.st); $("dArt").insertAdjacentHTML("beforeend", `<button class="ch${sv > 0 ? " on" : ""}" data-v="__st">Sporttreff${sv > 0 ? " " + nf(sv) + " Std." : " …"}</button>`);
     const hv = num(d.hu); if (hundAn() || hv > 0) $("dArt").insertAdjacentHTML("beforeend", `<button class="ch${hv > 0 ? " on" : ""}" data-v="__hu">Hundeübung${hv > 0 ? " " + nf(hv) + " Std." : " …"}</button>`); }
+  $("dhSec").hidden = d.art !== "DH"; if (!keepInputs) $("dhStd").value = d.dh || "";
   chipRow($("dPause"), [["0", "keine"], ["30", "30 Min."], ["45", "45 Min."]], String(d.pause || "0"), "pause");
   chipRow($("dTermin"), TERMINE, d.termin || "", "termin");
   ptFuellen(d);
@@ -1035,6 +1042,7 @@ $("dBody").addEventListener("click", e => {
 $("plus").addEventListener("input", () => { const d = dayRec(true); d.plus = $("plus").value.trim(); touch(); fillDay(true); });
 function stepPlus(dx) { let v = num($("plus").value); if (isNaN(v)) v = 0; v = Math.round((v + dx) * 100) / 100; $("plus").value = v ? String(v).replace(".", ",") : ""; $("plus").dispatchEvent(new Event("input")); }
 $("plusMinus").onclick = () => stepPlus(-0.25); $("plusPlus").onclick = () => stepPlus(0.25);
+$("dhStd").addEventListener("input", () => { const d = dayRec(true); d.dh = $("dhStd").value.trim(); touch(); fillDay(true); });
 ["nman", "iman", "htz", "hso"].forEach(f => $(f).addEventListener("input", () => { const d = dayRec(true); d[f] = $(f).value.trim(); touch(); fillDay(true); }));
 $("bem").addEventListener("input", () => { const d = dayRec(true); d.bem = $("bem").value; touch(); });
 $("zweitBtn").onclick = () => { $("zweit").hidden = false; $("zweitBtn").hidden = true; $("b2").focus(); };
@@ -2106,7 +2114,7 @@ function makePdf(y, m) {
   const yTop = 118; let ys0 = yTop;
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
   const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
-    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.sportStd ? [["davon Sporttreff", nn(S.sportStd)]] : []).concat(S.hundUebStd ? [["davon Hundeübung", nn(S.hundUebStd)]] : []).concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
+    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.dhStd ? [["davon Diensthund (DH)", nn(S.dhStd)]] : []).concat(S.sportStd ? [["davon Sporttreff", nn(S.sportStd)]] : []).concat(S.hundUebStd ? [["davon Hundeübung", nn(S.hundUebStd)]] : []).concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
   const e2 = ys0 = block(bx(1), ys0 + 7, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
     ].concat(S.hundAE ? [["Aufwandsentsch. Diensthund", nn(S.hundAE)]] : []).concat([["Brutto ohne Tagegeld", eu(S.gesamt - S.tg), 1],
     ["davon steuerfrei / steuerpflichtig", nn(S.st.frei - S.tg) + " / " + nn(S.st.pfl)], ["Lohnsteuer + KiSt + Soli" + (S.st.Q.genau ? "" : " (" + nf(S.st.Q.lst) + " %)"), "- " + nn(S.st.abz)],
@@ -2636,7 +2644,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z6"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z7"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
