@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.56";
+const APP_VERSION = "Version 1.57";
 const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, DA im Urlaubsplaner mit Überstunden-Vorschau";
 
 // ---------- Zustand
@@ -2428,7 +2428,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212x"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212y"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2697,6 +2697,22 @@ $("list").addEventListener("click", e => {
 
 // Info-Knöpfe: Erklärtext auf-/zuklappen
 document.addEventListener("click", e => { const b = e.target.closest("[data-ib]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const box = b.closest(".set, .ibx, .msub, .sec"); if (box) box.classList.toggle("io"); }, true);
+// Ansicht anpassen (👁 in der Monatsleiste): Bereiche je Gerät ein-/ausblenden
+const ANS_KEY = "arbeitszeit.ansicht.v1";
+const ANS = [["heute", "Heute & nächster Dienst", "Karte ganz oben"], ["ueber", "Überstunden gesamt", "große Zahl mit Monat und Übertrag"], ["mini", "Soll · Ist · Saldo", ""], ["ampel", "Ampel", "Dienstpaare, Resturlaub, F-Tage, Zulagen"], ["url", "Nächster Urlaub", "mit Liste der Urlaube"], ["hinw", "Hinweise & Termine", ""], ["plan", "Urlaubsplaner-Zeile", "nur wenn freigeschaltet"], ["sport", "Sport im Kalender", "Klappzeile am Tag"], ["weTog", "„Wochenenden zuklappen“-Knopf", ""]];
+let ansAus = (() => { try { return new Set(JSON.parse(localStorage.getItem(ANS_KEY)) || []); } catch (e) { return new Set(); } })();
+function ansAnwenden() {
+  ANS.forEach(([k]) => document.body.classList.toggle("x-" + k, ansAus.has(k)));
+  document.body.classList.toggle("x-konto", ["ueber", "mini", "ampel", "url"].every(k => ansAus.has(k)));
+}
+function ansFuellen() { $("ansL").innerHTML = ANS.map(([k, l, i]) => `<label class="calo"><input type="checkbox" data-ans="${k}"${ansAus.has(k) ? "" : " checked"}><span>${esc(l)}${i ? `<small>${esc(i)}</small>` : ""}</span></label>`).join(""); }
+function ansSpeichern() { try { localStorage.setItem(ANS_KEY, JSON.stringify([...ansAus])); } catch (e) {} ansAnwenden(); }
+$("ansBtn").onclick = () => { ansFuellen(); $("ansDlg").classList.add("open"); };
+$("ansL").addEventListener("change", e => { const i = e.target.closest("[data-ans]"); if (!i) return; if (i.checked) ansAus.delete(i.dataset.ans); else ansAus.add(i.dataset.ans); ansSpeichern(); });
+$("ansAll").onclick = () => { ansAus = new Set(); ansSpeichern(); ansFuellen(); };
+$("ansOk").onclick = () => $("ansDlg").classList.remove("open");
+$("ansDlg").addEventListener("click", e => { if (e.target.id === "ansDlg") $("ansDlg").classList.remove("open"); });
+ansAnwenden();
 // ---------- Hilfen
 let tt;
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => el.classList.remove("on"), 2600); }

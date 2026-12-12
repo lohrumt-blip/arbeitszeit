@@ -193,6 +193,9 @@ button{cursor:pointer}
 #urlL{display:none;padding:0 0 8px;font-size:14px;color:var(--ink)}.urlx.auf #urlL{display:block}#urlL .zrow{display:flex;justify-content:space-between;border-color:var(--line)}#urlL .zrow.vorbei{opacity:.55}
 .sheet,.dlg{overscroll-behavior:contain;touch-action:none}.sb{overscroll-behavior:contain;touch-action:pan-y}.sb .hs,.sb .presets,.sb [style*="overflow-x"]{touch-action:pan-x pan-y}
 .dlg .box{max-height:88vh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}.dlg input,.dlg textarea,.sb input,.sb textarea,.sb select{touch-action:manipulation}
+.mbtn.ans{width:38px;font-size:18px;margin-left:-4px;margin-right:6px}
+body.x-heute #heute,body.x-ueber .konto>div:first-child,body.x-mini .konto .mini,body.x-ampel #kChips,body.x-url #urlx,body.x-hinw #hinw,body.x-plan #planCard,body.x-sport .spl,body.x-konto #konto,body.x-weTog .hint.hrow{display:none!important}
+body.x-ueber.x-mini .konto .urlx,body.x-ueber .konto #kChips{margin-top:0}
 .plart{display:flex;align-items:center;gap:6px;margin:0 0 10px;flex-wrap:wrap;font-size:13px;color:var(--mute)}.plart button{border:0;background:var(--chip);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-weight:700;font-size:13px}.plart button.on{background:var(--chipOn);color:#fff}
 .mc.da,.mz.da{background:var(--yel)}.mc.da i{color:var(--bad)}.lg.da{background:var(--yel)}.dak{color:var(--bad);font-weight:600}.zrow .neg,.dabox .neg{color:var(--bad)}.zrow .pos,.dabox .pos{color:var(--ok)}.zrow.dan{background:var(--hl);border-radius:6px}.dabox{border-left:4px solid var(--navy2);font-size:14px}
 .ib{border:1px solid var(--line);background:var(--card);color:var(--acc);border-radius:50%;width:22px;height:22px;padding:0;font:italic 700 13px/20px Georgia,serif;vertical-align:1px;margin-left:4px;cursor:pointer;flex:none}
@@ -279,6 +282,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <header class="top"><div class="row">
   <button class="mbtn" id="prevM" aria-label="Vormonat">‹</button>
   <button class="mtitle" id="mTitle"><span id="mName">Monat</span><small id="mSub">Arbeitszeit</small></button>
+  <button class="mbtn ans" id="ansBtn" aria-label="Ansicht anpassen" title="Ansicht anpassen">👁</button>
   <button class="mbtn" id="nextM" aria-label="Nächster Monat">›</button>
 </div></header>
 
@@ -479,6 +483,12 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   <div class="row" style="margin-top:14px"><button class="btn small" id="stDel">Entfernen</button><button class="btn small" id="stNo">Abbrechen</button><button class="btn pri small" id="stGo">Übernehmen</button></div>
 </div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
+<div class="dlg" id="ansDlg"><div class="box">
+  <p style="font-size:17px;margin:0 0 4px"><b>Ansicht anpassen</b></p>
+  <p class="note" style="margin:0 0 6px">Haken weg = ausblenden. Gilt nur auf diesem Gerät, Daten und Rechnung bleiben unverändert.</p>
+  <div id="ansL"></div>
+  <div class="row" style="margin-top:10px"><button class="btn small" id="ansAll">Alles zeigen</button><button class="btn pri small" id="ansOk" style="flex:1">Fertig</button></div>
+</div></div>
 <div class="dlg" id="calDlg"><div class="box" style="max-height:90vh;overflow:auto">
   <p id="calT" style="font-size:17px;margin-bottom:8px"></p>
   <p class="note" style="margin:0 0 6px">Was soll in den Kalender?</p>
@@ -491,7 +501,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212x"></script>
-<script src="app.js?v=20261212x"></script>
+<script src="calc.js?v=20261212y"></script>
+<script src="app.js?v=20261212y"></script>
 </body>
 </html>
