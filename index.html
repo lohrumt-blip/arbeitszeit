@@ -73,6 +73,9 @@ button{cursor:pointer}
 .list{background:var(--card);border-radius:18px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .day{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;border:0;background:transparent;text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);min-height:64px}
 .day:last-child{border-bottom:0}
+.day{position:relative;overflow:hidden}.day>*{position:relative}
+.day .fer{position:absolute;left:58px;right:64px;top:50%;transform:translateY(-50%) rotate(-4deg);text-align:center;font-size:24px;font-weight:800;font-style:italic;letter-spacing:.5px;color:var(--navy2);opacity:.16;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.day .fer.fr{opacity:.24;font-size:17px}
 .day .d{border-left:6px solid transparent;padding-left:10px;text-align:center;line-height:1.05}
 .day .d b{display:block;font-size:22px}.day .d span{font-size:13px;color:var(--mute);font-weight:600}
 .day.sa{background:var(--sa)}.day.sa .d{border-color:var(--sab)}
@@ -370,8 +373,8 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261211j"></script>
-<script src="jspdf.umd.min.js?v=20261211j"></script>
-<script src="app.js?v=20261211j"></script>
+<script src="calc.js?v=20261212a"></script>
+<script src="jspdf.umd.min.js?v=20261212a"></script>
+<script src="app.js?v=20261212a"></script>
 </body>
 </html>

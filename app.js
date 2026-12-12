@@ -9,13 +9,13 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.31";
-const APP_STAND = APP_VERSION + " · Stand 10.12.2026 · PDF-Auswahl";
+const APP_VERSION = "Version 1.33";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Schulferien im Kalender";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
+Object.assign(DEFAULTS, {set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
   set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
@@ -543,6 +543,70 @@ async function connectDb() {
 }
 
 // ---------- Hauptansicht
+// ---------- Schulferien (dezent im Monat, Schalter set_ferien) – Stand KMK/Länder, ohne Gewähr
+// Schuljahr ab Herbst Y: Datum mit Monat ≥ 8 = Jahr Y, sonst Y+1; Sommerferien immer Y+1
+const FERIEN_ROH = {
+  2026: {
+    BW: "H 26.10-31.10; W 23.12-09.01; O 25.03, 30.03-03.04; P 18.05-29.05; S 29.07-11.09",
+    BY: "H 02.11-06.11; W 24.12-08.01; Wi 08.02-12.02; O 22.03-02.04; P 18.05-28.05; S 02.08-13.09",
+    BE: "H 19.10-31.10; W 23.12-02.01; Wi 01.02-06.02; O 22.03-02.04; P 07.05, 18.05-19.05; S 01.07-14.08",
+    BB: "H 19.10-30.10; W 23.12-02.01; Wi 01.02-06.02; O 22.03-03.04; P 18.05; S 01.07-14.08",
+    HB: "H 12.10-24.10; W 23.12-09.01; Wi 01.02-02.02; O 22.03-03.04; P 07.05, 18.05; S 08.07-18.08",
+    HH: "H 19.10-30.10; W 21.12-01.01; Wi 29.01; O 01.03-12.03; P 07.05-14.05; S 01.07-11.08",
+    HE: "H 05.10-17.10; W 23.12-12.01; O 22.03-02.04; S 28.06-06.08",
+    MV: "H 15.10-24.10; W 21.12-02.01; Wi 08.02-19.02; O 24.03-02.04; P 07.05, 14.05-18.05; S 05.07-14.08",
+    NI: "H 12.10-24.10; W 23.12-09.01; Wi 01.02-02.02; O 22.03-03.04; P 07.05, 18.05; S 08.07-18.08",
+    NW: "H 17.10-31.10; W 23.12-06.01; O 22.03-03.04; P 18.05; S 19.07-31.08",
+    RP: "H 05.10-16.10; W 23.12-08.01; O 22.03-02.04; S 28.06-06.08",
+    SL: "H 05.10-16.10; W 21.12-31.12; Wi 08.02-12.02; O 30.03-09.04; S 28.06-06.08",
+    SN: "H 12.10-24.10; W 23.12-02.01; Wi 08.02-19.02; O 26.03-02.04; P 07.05, 15.05-18.05; S 10.07-20.08",
+    ST: "H 19.10-30.10; W 21.12-02.01; Wi 01.02-06.02; O 22.03-27.03; P 15.05-22.05; S 10.07-20.08",
+    SH: "H 12.10-24.10; W 21.12-06.01; O 30.03-10.04; P 07.05; S 03.07-14.08",
+    TH: "H 12.10-24.10; W 23.12-02.01; Wi 01.02-06.02; O 22.03-03.04; P 07.05; S 10.07-20.08"
+  },
+  2027: {
+    BW: "H 02.11-06.11; W 23.12-08.01; O 13.04, 18.04-22.04; P 06.06-17.06; S 27.07-09.09",
+    BY: "H 02.11-05.11; W 24.12-07.01; Wi 28.02-03.03; O 10.04-21.04; P 06.06-16.06; S 31.07-11.09",
+    BE: "H 11.10-23.10; W 22.12-31.12; Wi 31.01-05.02; O 10.04-22.04; P 26.05, 01.06-02.06; S 01.07-12.08",
+    BB: "H 11.10-23.10; W 23.12-31.12; Wi 31.01-05.02; O 10.04-22.04; P 26.05; S 29.06-12.08",
+    HB: "H 18.10-30.10; W 23.12-08.01; Wi 31.01-01.02; O 10.04-22.04; P 26.05, 06.06; S 20.07-30.08",
+    HH: "H 11.10-22.10; W 20.12-31.12; Wi 28.01; O 06.03-17.03; P 22.05-26.05; S 03.07-11.08",
+    HE: "H 04.10-16.10; W 23.12-11.01; O 03.04-14.04; S 03.07-11.08",
+    MV: "H 14.10-23.10; W 22.12-04.01; Wi 05.02-18.02; O 12.04-21.04; P 26.05, 02.06-06.06; S 26.06-05.08",
+    NI: "H 16.10-30.10; W 23.12-08.01; Wi 31.01-01.02; O 10.04-22.04; P 26.05, 06.06; S 20.07-30.08",
+    NW: "H 23.10-06.11; W 24.12-08.01; O 10.04-22.04; S 10.07-22.08",
+    RP: "H 04.10-15.10; W 23.12-07.01; O 10.04-21.04; S 03.07-11.08",
+    SL: "H 04.10-15.10; W 20.12-31.12; Wi 21.02-29.02; O 12.04-21.04; S 03.07-11.08",
+    SN: "H 11.10-23.10; W 23.12-01.01; Wi 14.02-26.02; O 14.04-22.04; P 26.05; S 22.07-01.09",
+    ST: "H 18.10-23.10; W 20.12-31.12; Wi 07.02-12.02; O 10.04-22.04; P 03.06-10.06; S 22.07-01.09",
+    SH: "H 11.10-23.10; W 23.12-08.01; Wi 31.01; O 03.04-15.04; P 26.05; S 24.06-04.08",
+    TH: "H 09.10-23.10; W 23.12-31.12; Wi 07.02-12.02; O 03.04-15.04; P 26.05; S 22.07-01.09"
+  }
+};
+const FERIEN_NAME = {H: "Herbstferien", W: "Weihnachtsferien", Wi: "Winterferien", O: "Osterferien", P: "Pfingstferien", S: "Sommerferien"};
+let ferienMemo = {};
+function ferienListe(bl) {
+  if (ferienMemo[bl]) return ferienMemo[bl];
+  const L = [];
+  for (const y0 of Object.keys(FERIEN_ROH)) {
+    const Y = +y0, roh = FERIEN_ROH[y0][bl]; if (!roh) continue;
+    roh.split(";").forEach(teil => {
+      const [k, rest] = teil.trim().split(/\s+(.+)/);
+      rest.split(",").forEach(r => {
+        const [a, b] = r.trim().split("-"), mk = s => { const [dd, mm] = s.split(".").map(Number); return new Date(k === "S" || mm < 8 ? Y + 1 : Y, mm - 1, dd); };
+        L.push({von: mk(a), bis: mk(b || a), name: FERIEN_NAME[k]});
+      });
+    });
+  }
+  return (ferienMemo[bl] = L);
+}
+function ferienTag(y, m, t) {
+  if (setting("set_ferien") !== "Ja") return null;
+  const bl = LAENDER[setting("set_bl")] || "RP", d = new Date(y, m - 1, t);
+  const f = ferienListe(bl).find(x => d >= x.von && d <= x.bis);
+  if (!f) return null;
+  return {name: f.name, erster: +d === +f.von, letzter: +d === +f.bis};
+}
 function render() {
   const {S, out, sty, carry, det} = calcMonth(cur.y, cur.m);
   $("mName").textContent = MONATE_ANZ[cur.m - 1] + " " + cur.y;
@@ -592,7 +656,8 @@ function render() {
     if (d.bem) tags.push("✎ " + esc(String(d.bem).slice(0, 30)));
     const sal = out[p + "saldo"];
     const isToday = today.getFullYear() === cur.y && today.getMonth() + 1 === cur.m && today.getDate() === t;
-    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${isToday ? " today" : ""}" data-t="${t}">
+    const fe = ferienTag(cur.y, cur.m, t), feT = fe ? (fe.erster ? "ab hier " + fe.name : fe.letzter ? fe.name + " bis hier" : fe.name) : "";
+    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${isToday ? " today" : ""}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
       <div class="d"><b>${t}</b><span>${esc(out[p + "tag"])}</span></div>
       <div class="m"><div class="${cls}">${esc(main)}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}</div>
       <div class="r">${out[p + "netto"] ? `<b>${out[p + "netto"]}</b>` : ""}${sal ? `<span class="${sal[0] === "+" ? "pos" : "neg"}">${sal.replace("-", "−")}</span>` : ""}</div>
@@ -928,7 +993,7 @@ $("kBody").addEventListener("change", e => {
 
 // ---------- Einstellungen
 const GROUPS = [
-  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]]]],
+  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland oben · Herbst 2026 bis Sommer 2028 · Stand KMK, ohne Gewähr", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
@@ -961,7 +1026,7 @@ const GROUPS = [
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
   ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle – steht auf allen PDFs", ["name", "amtsbez", "set_gebjahr", "orgeinheit"]],
-  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht"]],
+  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "set_ferien", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
   ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
   ["zul", "💶", "Zulagen", "DuZ, Zulage wechselnde Zeiten, Tagegeld", ["#DuZ – Dienst zu ungünstigen Zeiten", "set_sf", "set_sa", "set_saab", "set_nacht", "set_sonderab", "set_duzmin", "#Zulage für Dienst zu wechselnden Zeiten", "set_dwzan", "set_dwzsatz", "set_dwzmax", "set_dwzerh", "set_dwzzus", "set_paare", "set_wzmin", "set_wzmax", "set_dwznacht", "set_dwzueb", "#Tagegeld", "set_tgsatz", "set_tgmin", "set_ruest", "set_tgohne"]],
@@ -996,7 +1061,7 @@ function fillSettings() {
   hzWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
