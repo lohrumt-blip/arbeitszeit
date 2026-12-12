@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.49";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Sport: jedes Spiel und Rennen direkt am Tag";
+const APP_VERSION = "Version 1.50";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Sport am Tag zum Aufklappen";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -2360,7 +2360,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212q"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212r"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2455,9 +2455,16 @@ function spIndex() {
   spMemo = {sig, ix}; return ix;
 }
 function sportTag(y, m, t) { return spIndex()[y + "-" + pad2(m) + "-" + pad2(t)] || []; }
+const spOffen = new Set();
 function sportTags(y, m, t) {
   const L = sportTag(y, m, t); if (!L.length) return [];
-  return [`<span class="spl">${L.map(x => `<span class="spr"><i aria-hidden="true">${x.i}</i><b>${esc(x.uz || "")}</b><span>${esc(x.k)}</span>${x.lg ? `<small>${esc(x.lg)}</small>` : ""}</span>`).join("")}</span>`];
+  const zeile = x => `<span class="spr"><i aria-hidden="true">${x.i}</i><b>${esc(x.uz || "")}</b><span>${esc(x.k)}</span>${x.lg ? `<small>${esc(x.lg)}</small>` : ""}</span>`;
+  if (L.length === 1) return [`<span class="spl">${zeile(L[0])}</span>`];
+  const key = y + "-" + pad2(m) + "-" + pad2(t), auf = spOffen.has(key), n = {};
+  L.forEach(x => n[x.i] = (n[x.i] || 0) + 1);
+  const wort = {"⚽": ["Spiel", "Spiele"], "🏎": ["Termin", "Termine"], "🏆": ["Spiel", "Spiele"], "📌": ["Termin", "Termine"]};
+  const sum = Object.entries(n).map(([i, k]) => `${i} ${k} ${(wort[i] || ["", ""])[k === 1 ? 0 : 1]}`).join(" · ");
+  return [`<span class="spl${auf ? " auf" : ""}"><span class="spsum" data-spk="${key}" role="button" aria-expanded="${auf}">${sum}<em aria-hidden="true">▾</em></span>${L.map(zeile).join("")}</span>`];
 }
 function sportInfo(y, m, t) {
   const L = sportTag(y, m, t); if (!L.length) return "";
@@ -2607,6 +2614,15 @@ $("setBody").addEventListener("change", async e => {
   const box = $("onlBox"); if (box) { box.outerHTML = onlHtml(); const m2 = $("onlMsg"); if (m2) m2.textContent = t || ""; }
   toast(t && /Sport: /.test(t) ? "✓ Sporttermine geladen – siehe Kalender." : "Sporttermine nicht erreichbar – Einzelheiten unter „Jetzt aktualisieren“.");
 });
+
+// Sport-Zeile am Tag auf-/zuklappen, ohne den Tag zu öffnen
+$("list").addEventListener("click", e => {
+  const k = e.target.closest("[data-spk]"); if (!k) return;
+  e.stopPropagation(); e.preventDefault();
+  const id = k.dataset.spk, box = k.parentNode, auf = !spOffen.has(id);
+  if (auf) spOffen.add(id); else spOffen.delete(id);
+  box.classList.toggle("auf", auf); k.setAttribute("aria-expanded", auf);
+}, true);
 
 // ---------- Hilfen
 let tt;
