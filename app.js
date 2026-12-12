@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.52";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, Jubiläums-Sonderurlaub im Urlaubskonto";
+const APP_VERSION = "Version 1.53";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, Jubiläums-Sonderurlaub im Resturlaub enthalten";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -620,7 +620,7 @@ function render() {
     const tile = (st, ic, l, v, sub) => `<div class="amp ${st}"><span class="lbl"><i aria-hidden="true">${ic}</i>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
     $("kChips").innerHTML = `<div class="ampel">` +
       tile(pOk ? "g" : "r", pOk ? "✔" : "✕", "Dienstpaare", S.paare + " von " + S.set.paare, pOk ? "erfüllt" : "noch " + (S.set.paare - S.paare) + " fehlen") +
-      tile(vj > 0 && cur.m >= 9 ? "y" : "g", vj > 0 && cur.m >= 9 ? "!" : "✔", "Resturlaub", esc(tg(yrA.rest)), vj > 0 && cur.m >= 9 ? nf(vj) + " aus " + (cur.y - 1) + " verfallen 31.12." : (() => { const s = djSonder(cur.y, cur.m); return s && s.offen ? "+ " + nf(s.offen) + " Sonderurlaub (Jubiläum)" : yrA.restZu ? "davon Zusatz " + nf(yrA.restZu) : ""; })()) +
+      tile(vj > 0 && cur.m >= 9 ? "y" : "g", vj > 0 && cur.m >= 9 ? "!" : "✔", "Resturlaub", esc(tg(yrA.rest + ((djSonder(cur.y, cur.m) || {}).offen || 0))), [vj > 0 && cur.m >= 9 ? nf(vj) + " aus " + (cur.y - 1) + " verfallen 31.12." : yrA.restZu ? "davon Zusatz " + nf(yrA.restZu) : "", (() => { const s = djSonder(cur.y, cur.m); return s && s.offen ? "inkl. " + nf(s.offen) + " Sonderurlaub (Jubiläum)" : ""; })()].filter(Boolean).join(" · ")) +
       tile(Math.abs(fb) < 1e-9 ? "g" : "y", Math.abs(fb) < 1e-9 ? "✔" : "!", setting("set_fwe") === "Sa und So" ? "F-Tage" : "F-Tage", Math.abs(fb) < 1e-9 ? "ausgeglichen" : (fb > 0 ? nf(fb) + " offen" : nf(-fb) + " zu viel"), "WE/Feiertag " + fMonat(cur.y, cur.m).we + " : F " + fMonat(cur.y, cur.m).f) +
       tile("n", "€", "Zulagen", de(S.gesamt) + " €", "netto " + de(S.st.netto) + " €") +
       `</div><p class="ampx">Nacht ${de(S.nacht)} Std. · DuZ ${de(S.duz)} € · Tagegeld ${de(S.tg)} € (${S.tgTage} T.)</p>`;
@@ -1107,7 +1107,7 @@ function fillKont() {
     fr("Erholungsurlaub am Monatsanfang" + (K.manEr ? " <span class='m'>✎</span>" : ""), nf(K.erStart)) + fr("− genommen", nf(K.ausEr)) + fr("= Erholungsurlaub übrig", nf(K.erEnde)) +
     fr("= Resturlaub Ende " + MONATE_ANZ[m - 1], tg(K.ende), "end") +
     (() => { const s = djSonder(y, m); if (!s) return ""; const dd = pad2(s.d.getDate()) + "." + pad2(s.d.getMonth() + 1) + "." + s.d.getFullYear();
-      return fr("Sonderurlaub Dienstjubiläum " + s.n + " J. (ab " + dd + ")", nf(s.anspr)) + fr("− genommen (Tage mit Art „Sonderurlaub“)", nf(s.gen)) + fr("= Sonderurlaub offen", tg(s.offen), "end"); })() +
+      return fr("Sonderurlaub Dienstjubiläum " + s.n + " J. (ab " + dd + ")", nf(s.anspr)) + fr("− genommen (Tage mit Art „Sonderurlaub“)", nf(s.gen)) + fr("= Sonderurlaub offen", tg(s.offen)) + fr("= Urlaub gesamt (inkl. Sonderurlaub)", tg(K.ende + s.offen), "end"); })() +
     det("Stand ändern", leer + (() => { const P = m > 1 ? calcYear(y, 0, m - 1).konto[m - 2] : null, autoEr = P ? P.erEnde : num(setting("set_urlaub")) + yi.rest, autoZu = P ? P.zuEnde : yi.zuvj;
       return ci("zurest", "Zusatzurlaub am Monatsanfang (Tage)", (K.manZu ? "von Hand · automatisch wäre " + nf(autoZu) : "automatisch") + " · im Vorjahr erarbeitet", nf(autoZu)) +
         ci("urlaub", "Erholungsurlaub am Monatsanfang (Tage)", (K.manEr ? "von Hand · automatisch wäre " + nf(autoEr) : "automatisch") + " · inkl. Resturlaub, ohne Zusatzurlaub", nf(autoEr)) +
@@ -2379,7 +2379,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212t"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212u"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
