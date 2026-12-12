@@ -9,13 +9,13 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.44";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Uhrzeit im Kalendertitel";
+const APP_VERSION = "Version 1.46";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Urlaubsplaner mit Monats- und Jahreskalender";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_einfach: "Ja", set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
+Object.assign(DEFAULTS, {set_dj25: "350", set_dj40: "500", set_dj50: "600", set_djtage: "1", set_ruhe: "Ja", set_einfach: "Ja", set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
   set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
@@ -624,8 +624,10 @@ function render() {
       tile(Math.abs(fb) < 1e-9 ? "g" : "y", Math.abs(fb) < 1e-9 ? "✔" : "!", setting("set_fwe") === "Sa und So" ? "F-Tage" : "F-Tage", Math.abs(fb) < 1e-9 ? "ausgeglichen" : (fb > 0 ? nf(fb) + " offen" : nf(-fb) + " zu viel"), "WE/Feiertag " + fMonat(cur.y, cur.m).we + " : F " + fMonat(cur.y, cur.m).f) +
       tile("n", "€", "Zulagen", de(S.gesamt) + " €", "netto " + de(S.st.netto) + " €") +
       `</div><p class="ampx">Nacht ${de(S.nacht)} Std. · DuZ ${de(S.duz)} € · Tagegeld ${de(S.tg)} € (${S.tgTage} T.)</p>`;
-    const H2 = hinweise(yrA, vj); $("hinw").hidden = !H2.length;
-    if (H2.length) { $("hinwN").textContent = H2.length; $("hinwL").innerHTML = H2.map(x => `<li>${x}</li>`).join(""); }
+    const H2 = hinweise(yrA, vj);
+    $("hinw").hidden = false; $("hinwN").textContent = H2.length || "✓"; $("hinwN").classList.toggle("ok", !H2.length);
+    $("hinwL").innerHTML = H2.map(x => `<li>${x}</li>`).join("");
+    $("hinwT").innerHTML = `<h4>Termine ${cur.y}</h4>` + yrA.tm.filter(t => t.soll || t.done).map(t => `<div class="tmz"><div class="tmk"><b>${esc(t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n)}</b><span class="${t.offen ? "" : "ok"}">${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen : " ✔"}</span></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div><div class="tmd">${t.daten.length ? t.daten.map(x => `<span>${esc(x)}</span>`).join("") : "<em>noch kein Termin eingetragen</em>"}</div></div>`).join("") + `<p class="note" style="margin:6px 0 0">Gezählt wird das Feld „Termin“ an den Tagen, jedes Jahr neu. Soll pro Jahr unter ⚙︎ → Termine.</p>`;
   }
   const yr = calcYear(cur.y, 0, cur.m);
   const rows = [["Überstunden", carry.ue, S.ueber, "ue", deS], ["Nachtstd. (Zulage)", carry.nvor, S.nUeb, "nvor", de], ["Zusatzurlaub (Std.)", carry.zuvor, S.zuUeb, "zuvor", de]];
@@ -655,6 +657,7 @@ function render() {
     else if (art && art !== "Dienst") tags.push(`<span class="tag ${tagCls(art)}">${esc(art)}</span>`);
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
+    { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (det[t] && det[t].hundUeb) tags.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
     if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
@@ -682,8 +685,11 @@ function render() {
 function vorjahrRest(Y, m) { let r = Y.yi.rest || 0; for (let i = 0; i < m && i < Y.konto.length; i++) { const k = Y.konto[i]; if (k.manEr) r = Math.min(r, k.erStart); r -= k.ausEr; } return Math.max(0, r); }
 function hinweise(Y, vj) {
   const L = [], heute = new Date(), mBis = cur.y < heute.getFullYear() ? 12 : cur.m;
-  const tmH = Y.tm.filter(t => t.soll && t.done < Math.floor(t.soll * mBis / 12)).map(t => `${esc(t.n === "Einsatztraining" ? "ETR" : t.n)} ${t.done}/${nf(t.soll)}`);
-  if (tmH.length) L.push(`<b>Termine im Rückstand:</b> ${tmH.join(", ")}${mBis < 12 ? " (gemessen am Stand " + MONATE_ANZ[mBis - 1] + ")" : ""}.`);
+  const tmH = Y.tm.filter(t => t.soll && t.done < t.soll).map(t => `${esc(t.n === "Einsatztraining" ? "ETR" : t.n)} noch ${t.offen}`);
+  if (tmH.length) L.push(`<b>Termine ${cur.y} offen:</b> ${tmH.join(", ")} – Einzelheiten unten.`);
+  djListe(cur.y).forEach(j => L.push(`<b>🎉 ${pad2(j.d.getDate())}.${pad2(j.d.getMonth() + 1)}.${cur.y}:</b> ${esc(djText(j))}.`));
+  { const R = []; const tage = new Date(cur.y, cur.m, 0).getDate(); for (let t = 1; t <= tage; t++) { const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) R.push(pad2(t) + ". (" + de(rz, 1) + " Std.)"); }
+    if (R.length) L.push(`<b>Ruhezeit unter 11 Std.</b> (§ 5 Abs. 3 AZV) im ${MONATE_ANZ[cur.m - 1]}: ${R.join(", ")}.`); }
   const fb = fBilanz(cur.y, cur.m); if (fb > 0) L.push(`<b>F-Tage:</b> ${fText(fb)} (Wochenend-/Feiertagsdienste ohne F-Tag).`);
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
   return L;
@@ -705,6 +711,22 @@ function heuteKarte() {
   $("heute").innerHTML = `<div><span class="lbl">Heute · ${kurzDat(heute)}</span><b>${esc(tH)}</b></div><div class="nx"><span class="lbl">Nächster Dienst</span><b>${naechst ? esc(kurzDat(naechst.d)) + "<br>" + esc(dienstText(naechst.r)) : "–"}</b></div>`;
 }
 $("heute").onclick = () => { const h = new Date(); cur = {y: h.getFullYear(), m: h.getMonth() + 1}; render(); openDayFn(h.getDate()); };
+// ---------- Dienstjubiläen (25/40/50 Jahre ab Eintritt bzw. Beginn der Jubiläumsdienstzeit)
+function djStart() { const v = setting("set_djbeginn") || setting("set_eintritt"); const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function djListe(y) { const s = djStart(); if (!s) return []; return [25, 40, 50].filter(n => s.getFullYear() + n === y).map(n => ({n, d: new Date(y, s.getMonth(), s.getDate()), eur: num(setting("set_dj" + n)), tage: num(setting("set_djtage"))})); }
+function djTag(y, m, t) { return djListe(y).find(j => j.d.getMonth() + 1 === m && j.d.getDate() === t) || null; }
+const djText = j => `${j.n}-jähriges Dienstjubiläum: ${isNaN(j.eur) ? "" : de(j.eur) + " € Jubiläumszuwendung"}${!isNaN(j.tage) && j.tage ? " + " + nf(j.tage) + " Arbeitstag" + (j.tage === 1 ? "" : "e") + " Sonderurlaub" : ""}`;
+// ---------- Ruhezeit zwischen zwei Diensten (§ 5 Abs. 3 AZV: 11 Std.) – nur Hinweis
+function dienstSpannen(y, m, t) { const r = (monthData(y, m).days || {})[t]; if (!r || ABW_ARTEN.includes(r.art) || r.art === "frei") return [];
+  const hm = s => { const x = /^(\d{1,2}):(\d{2})/.exec(s || ""); return x ? +x[1] * 60 + +x[2] : null; };
+  return [[r.b1, r.e1], [r.b2, r.e2]].map(([b, e]) => [hm(b), hm(e)]).filter(([b, e]) => b !== null && e !== null).map(([b, e]) => { const a = new Date(y, m - 1, t, 0, b), z = new Date(y, m - 1, t, 0, e); if (z <= a) z.setDate(z.getDate() + 1); return [a, z]; }); }
+function ruhezeit(y, m, t) { // kürzeste Ruhe vor einem Dienst an diesem Tag (Std.) oder null
+  if (setting("set_ruhe") !== "Ja") return null;
+  const heute = dienstSpannen(y, m, t); if (!heute.length) return null;
+  const v = new Date(y, m - 1, t - 1), vor = dienstSpannen(v.getFullYear(), v.getMonth() + 1, v.getDate()), alle = [...vor, ...heute].sort((a, b) => a[0] - b[0]);
+  let min = null; for (let i = 1; i < alle.length; i++) { if (!heute.includes(alle[i])) continue; const g = (alle[i][0] - alle[i - 1][1]) / 36e5; if (g >= 0 && g < 11 && (min === null || g < min)) min = g; }
+  return min;
+}
 function artName(a) { const x = ARTEN.find(z => z[0] === a); return x ? x[1].replace(/­/g, "") : a; }
 function tagCls(a) { return a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : (a === "DA" || a === "F" || a === "Freizeitausgleich") ? "f" : ""; }
 
@@ -831,6 +853,10 @@ function fillDay(keepInputs) {
   // Gespeicherte Dienstzeiten (für alle Monate, nach Uhrzeit sortiert; lange drücken = löschen)
   $("presets").innerHTML = zeitenListe().sort((a, b) => (vorlage(a).n ? 0 : 1) - (vorlage(b).n ? 0 : 1)).map(x => { const v = vorlage(x); return `<button data-p="${esc(x)}"${v.n ? ' class="vn"' : ""}>${v.n ? `<b>${esc(v.n)}</b> ` : ""}${esc(x)}${v.art ? " · " + esc(v.art) : ""}</button>`; }).join("");
   wkFill();
+  { const j = djTag(cur.y, cur.m, openDay), rz = ruhezeit(cur.y, cur.m, openDay), L = [];
+    if (j) L.push(`<b>🎉 ${esc(djText(j))}</b><br><small>§ 2 DJubV, § 19 Abs. 1 Nr. 3 SUrlV · Beträge unter ⚙︎ → Persönliche Angaben änderbar</small>`);
+    if (rz !== null) L.push(`<b>⚠ Ruhezeit nur ${de(rz, 1)} Std.</b> vor diesem Dienst. Vorgesehen sind 11 Std. am Stück je 24 Std. (§ 5 Abs. 3 AZV). Nur zur Info.`);
+    $("dInfo").innerHTML = L.map(x => `<div class="sec dinfo">${x}</div>`).join(""); }
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
   const mk = (v, on) => on ? v + (ov && ov.fest ? " (fest)" : " ✎") : v;
@@ -1104,7 +1130,7 @@ $("kBody").addEventListener("change", e => {
 
 // ---------- Einstellungen
 const GROUPS = [
-  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · Herbst 2026 bis Sommer 2028 · Stand KMK, ohne Gewähr", ["Nein", "Ja"]]]],
+  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde", "für die Dienstjubiläen (25, 40, 50 Jahre)", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · Herbst 2026 bis Sommer 2028 · Stand KMK, ohne Gewähr", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
@@ -1136,8 +1162,8 @@ const GROUPS = [
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
-  ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle – steht auf allen PDFs", ["name", "amtsbez", "set_gebjahr", "orgeinheit"]],
-  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht"]],
+  ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle, Eintritt, Dienstjubiläen", ["name", "amtsbez", "set_gebjahr", "orgeinheit", "stellenz", "persnr", "#Dienstjubiläum", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage"]],
+  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht", "#Arbeitsschutz", "set_ruhe"]],
   ["vorl", "📋", "Dienstvorlagen", "Häufige Dienste mit Namen – ein Tipp trägt alles ein", ["@vorl"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Schulferien, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_ferien", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
   ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
@@ -1153,8 +1179,9 @@ function fillSettings() {
   const zeile = ([n, l, info, opts]) => {
       const v = setting(n);
       const ctl = Array.isArray(opts) ? `<select data-s="${n}">${opts.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+        : opts === "date" ? `<input type="date" data-s="${n}" value="${esc(v)}">`
         : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
-      return `<div class="set"${opts === "text" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? `<small>${esc(info)}</small>` : ""}</div>${ctl}</div>`;
+      return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? `<small>${esc(info)}</small>` : ""}</div>${ctl}</div>`;
   };
   const sich = `<p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
@@ -1178,7 +1205,7 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
@@ -1477,40 +1504,81 @@ function planLeiste(r, set) {
   }
   return `<div class="hs tl">${h}</div>`;
 }
-let plY = cur.y, plFilter = "alle", plData = null;
-function fillPlan() {
-  const y = plY, set = calcMonth(y, 1).S.set, P = brueckenPlan(y, set, frei, feiertagName), J = planJahr(y);
-  plData = P;
-  const blName = Object.keys(LAENDER).find(k => LAENDER[k] === set.bl) || set.bl;
-  $("plTitle").innerHTML = "Urlaubsplaner<small>" + y + "</small>";
-  let rest = null; try { rest = calcYear(y, 0, 12).rest; } catch (e) {}
-  const items = P.out.map(r => ({r, key: planKey(r), st: planTage(r), j: J.s[planKey(r)] || {}}));
-  const gepl = items.filter(x => x.j.g), sumU = gepl.reduce((a, x) => a + x.r.k, 0), sumF = gepl.reduce((a, x) => a + x.r.L, 0);
-  const shown = items.filter(x => plFilter === "alle" ? true : plFilter === "gut" ? x.r.r >= 3 : !!x.j.g);
-  const fak = r => (Math.round(r * 10) / 10).toLocaleString("de-DE", {maximumFractionDigits: 1});
-  let h = `<p class="note" style="margin:0 0 8px">Vorschläge, wie du mit wenig Urlaubstagen lange frei hast (Feiertage ${esc(blName)}${set.hsfrei ? ", 24./31.12. dienstfrei" : ""}). Mit ☆ merkst du dir einen Vorschlag, „In Kalender eintragen“ setzt die Urlaubstage im Monat. Diese Ansicht ist nur auf diesem Gerät freigeschaltet.</p>
-    <div class="sec" style="display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px"><span>Geplant: <b>${sumU} Urlaubstage</b> für <b>${sumF} Tage frei</b></span>${rest !== null && !isNaN(rest) ? `<span>Resturlaub ${y}: <b>${tg(rest)}</b></span>` : ""}</div>
-    <div class="chips" id="plF" style="margin:0 0 10px">${[["alle", "Alle"], ["gut", "Lohnend (ab Faktor 3)"], ["gepl", "Nur geplant"]].map(([k, l]) => `<button data-plf="${k}" class="${plFilter === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  h += `<p class="note" style="margin:0 2px 10px">Leiste: <b>U?</b> = Vorschlag, <b>U</b> = Urlaub eingetragen, <b>D</b> = Dienst, <b>FT</b> = Feiertag. Einen Arbeitstag antippen = Urlaub dazu oder wieder weg, so kannst du verlängern.</p>`;
-  h += shown.length ? shown.map(({r, key, st, j}) => {
-    const on = !!j.g;
-    return `<div class="sec plc${on ? " on" : ""}${r.r >= 4 ? " gut" : ""}" data-pk="${key}">
+let plY = cur.y, plM = cur.m, plView = "monat", plFilter = "alle", plData = null;
+const plFak = r => (Math.round(r * 10) / 10).toLocaleString("de-DE", {maximumFractionDigits: 1});
+function planKarte({r, key, st, j}, set, mitLeiste) {
+  const on = !!j.g;
+  return `<div class="sec plc${on ? " on" : ""}${r.r >= 4 ? " gut" : ""}" data-pk="${key}">
       <div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b style="font-size:16px">${esc(planAnlass(r))}</b>
         <div style="font-size:14px;margin-top:2px">${kurzDat(r.von)} – ${kurzDat(r.bis)}${r.bis.getFullYear()}</div></div>
         <button class="btn ghost plstar" data-plg="${key}" aria-label="${on ? "Als nicht geplant markieren" : "Als geplant merken"}" aria-pressed="${on ? "true" : "false"}">${j.g ? "★" : "☆"}</button></div>
-      <div class="chips" style="margin:6px 0"><span><b>${r.L}</b> Tage frei</span><span><b>${r.k}</b> Urlaubstag${r.k > 1 ? "e" : ""}</span><span class="${r.r >= 4 ? "ok" : ""}">Faktor <b>${fak(r.r)}</b></span>${st.alle ? `<span class="ok">✔ im Kalender</span>` : st.ur ? `<span>${st.ur} von ${r.k} schon Urlaub</span>` : ""}</div>
-      ${planLeiste(r, set)}
+      <div class="chips" style="margin:6px 0"><span><b>${r.L}</b> Tage frei</span><span><b>${r.k}</b> Urlaubstag${r.k > 1 ? "e" : ""}</span><span class="${r.r >= 4 ? "ok" : ""}">Faktor <b>${plFak(r.r)}</b></span>${st.alle ? `<span class="ok">✔ im Kalender</span>` : st.ur ? `<span>${st.ur} von ${r.k} schon Urlaub</span>` : ""}</div>
+      ${mitLeiste ? planLeiste(r, set) : ""}
       <div style="font-size:14px">Urlaub nehmen: <b>${esc(planBereiche(r.urlaub))}</b></div>
       ${st.bel.length ? `<p class="note" style="margin:4px 0 0;color:var(--bad)">Schon belegt (z. B. Dienst): ${esc(st.bel.map(kurzDat).join(", "))} – wird beim Eintragen übersprungen.</p>` : ""}
       <textarea class="pln" data-pln="${key}" rows="1" placeholder="Notiz, z. B. mit Familie abstimmen">${esc(j.n || "")}</textarea>
       <div style="display:flex;gap:8px;margin-top:6px">${st.alle || st.ur ? `<button class="btn small" data-plout="${key}" style="flex:1">Aus Kalender nehmen</button>` : ""}${st.alle ? "" : `<button class="btn pri small" data-plin="${key}" style="flex:1">In Kalender eintragen</button>`}</div>
-    </div>`; }).join("") : `<p class="note">${plFilter === "gepl" ? "Noch nichts geplant. Mit ☆ einen Vorschlag merken." : "Keine Vorschläge gefunden."}</p>`;
-  h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Lange Wochenenden ohne Urlaub</h3>${P.ohne.length ? P.ohne.map(r => `<div class="zrow"><span>${kurzDat(r.von)} – ${kurzDat(r.bis)}<small style="display:block;color:var(--mute)">${esc(planAnlass(r))}</small></span><b>${r.L} Tage</b></div>`).join("") : `<p class="note">keine in ${y}</p>`}</div>`;
-  const FT = Object.entries(feiertage(y, set.bl)).sort((a, b) => a[0] < b[0] ? -1 : 1);
-  h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Feiertage ${y}</h3>${FT.map(([iso, n]) => { const [Y, Mo, D] = iso.split("-").map(Number), d = new Date(Y, Mo - 1, D), we = d.getDay() === 0 || d.getDay() === 6;
-    return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("")}</div>`;
-  h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Meine Notizen ${y}</h3><textarea class="pln" id="plNote" rows="4" placeholder="z. B. Schulferien, Familienurlaub, Absprachen mit Kollegen">${esc(J.n || "")}</textarea></div>
-    <button class="btn" id="plPdf" style="width:100%">Als PDF ausgeben</button>`;
+    </div>`;
+}
+// Tageszustand für die Kalender: sa/so/ft, Urlaub, belegt, Vorschlag (gemerkt = stark, sonst dezent)
+function planZelle(d, set, vor, vorG) {
+  const rec = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()], wd = d.getDay(), fr = frei(d, set), ft = fr && wd !== 0 && wd !== 6, iso = isoD(d);
+  let c = wd === 6 ? "sa" : wd === 0 ? "so" : ft ? "ft" : "", mk = "";
+  if (rec && rec.art === "Urlaub") { c += " ur"; mk = "U"; }
+  else if (hatEintrag(rec)) { c += " be"; mk = rec.art && rec.art !== "Dienst" ? String(rec.art).slice(0, 2) : (rec.b1 || rec.b2 ? "D" : "•"); }
+  else if (vorG.has(iso)) { c += " vo"; mk = "U?"; }
+  else if (vor.has(iso)) { c += " vs"; }
+  else if (ft) mk = "FT";
+  return {c, mk, iso, ft};
+}
+function planMonat(y, m, set, vor, vorG, mini) {
+  const erster = new Date(y, m - 1, 1), off = (erster.getDay() + 6) % 7, tage = new Date(y, m, 0).getDate();
+  let h = mini ? "" : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(x => `<span class="mh">${x}</span>`).join("");
+  for (let i = 0; i < off; i++) h += `<span></span>`;
+  for (let t = 1; t <= tage; t++) { const d = new Date(y, m - 1, t), z = planZelle(d, set, vor, vorG);
+    h += mini ? `<span class="mz ${z.c}">${t}</span>` : `<button class="mc ${z.c}" data-tld="${z.iso}" aria-label="${kurzDat(d)}${z.ft ? " Feiertag" : ""}${z.mk === "U" ? " Urlaub" : ""}"><b>${t}</b><i>${z.mk}</i></button>`; }
+  return `<div class="${mini ? "mgm" : "mg"}">${h}</div>`;
+}
+function fillPlan() {
+  const y = plY, set = calcMonth(y, 1).S.set, P = brueckenPlan(y, set, frei, feiertagName), J = planJahr(y);
+  plData = P;
+  const blName = Object.keys(LAENDER).find(k => LAENDER[k] === set.bl) || set.bl;
+  $("plTitle").innerHTML = "Urlaubsplaner<small>" + (plView === "monat" ? MONATE_ANZ[plM - 1] + " " : "") + y + "</small>";
+  let rest = null; try { rest = calcYear(y, 0, 12).rest; } catch (e) {}
+  const items = P.out.map(r => ({r, key: planKey(r), st: planTage(r), j: J.s[planKey(r)] || {}}));
+  const gepl = items.filter(x => x.j.g), sumU = gepl.reduce((a, x) => a + x.r.k, 0), sumF = gepl.reduce((a, x) => a + x.r.L, 0);
+  const vor = new Set(), vorG = new Set(); items.forEach(x => x.r.urlaub.forEach(d => { if (x.r.r >= 3) vor.add(isoD(d)); if (x.j.g) vorG.add(isoD(d)); }));
+  const FT = Object.entries(feiertage(y, set.bl)).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([iso, n]) => { const [Y, Mo, D] = iso.split("-").map(Number); return [new Date(Y, Mo - 1, D), n]; });
+  const leg = `<p class="note pleg"><span class="lg ft"></span>Feiertag <span class="lg sa"></span>Sa <span class="lg so"></span>So <span class="lg ur"></span>Urlaub <span class="lg vo"></span>gemerkter Vorschlag <span class="lg vs"></span>lohnender Brückentag (ab Faktor 3) · <b>D</b> = Dienst</p>`;
+  let h = `<div class="pltab">${[["monat", "Monat"], ["jahr", "Jahresübersicht"], ["liste", "Alle Vorschläge"]].map(([k, l]) => `<button data-plv="${k}" class="${plView === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="sec plsum"><span>Geplant ${y}: <b>${sumU} Urlaubstage</b> für <b>${sumF} Tage frei</b></span>${rest !== null && !isNaN(rest) ? `<span>Resturlaub: <b>${tg(rest)}</b></span>` : ""}</div>`;
+  if (plView === "monat") {
+    const m = plM, ms = new Date(y, m - 1, 1), me = new Date(y, m, 0);
+    h += `<div class="sec">${planMonat(y, m, set, vor, vorG, false)}${leg}<p class="note" style="margin:2px 0 0">Arbeitstag antippen = Urlaub dazu oder wieder weg.</p></div>`;
+    const ftM = FT.filter(([d]) => d.getMonth() + 1 === m);
+    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Feiertage im ${MONATE_ANZ[m - 1]}</h3>${ftM.length ? ftM.map(([d, n]) => { const we = d.getDay() === 0 || d.getDay() === 6; return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("") : `<p class="note" style="margin:0">Kein Feiertag in ${esc(blName)}.</p>`}`;
+    const ohneM = P.ohne.filter(r => r.bis >= ms && r.von <= me);
+    if (ohneM.length) h += ohneM.map(r => `<div class="zrow"><span>Langes Wochenende ohne Urlaub</span><b>${kurzDat(r.von)} – ${kurzDat(r.bis)} · ${r.L} Tage</b></div>`).join("");
+    h += `</div>`;
+    const imM = items.filter(x => x.r.bis >= ms && x.r.von <= me);
+    h += imM.length ? `<h4 class="plh">Vorschläge mit Feiertagen im ${MONATE_ANZ[m - 1]}</h4>` + imM.map(x => planKarte(x, set, false)).join("") : `<p class="note">Keine Brückentag-Vorschläge in diesem Monat.</p>`;
+    h += `<div style="display:flex;gap:8px"><button class="btn" data-plmv="-1" style="flex:1">‹ ${MONATE_ANZ[(m + 10) % 12]}</button><button class="btn" data-plmv="1" style="flex:1">${MONATE_ANZ[m % 12]} ›</button></div>`;
+  } else if (plView === "jahr") {
+    h += `<div class="yg">${MONATE_ANZ.map((n, i) => { const anz = items.filter(x => x.j.g && x.r.von.getMonth() === i && x.r.von.getFullYear() === y).length, ftn = FT.filter(([d]) => d.getMonth() === i).length;
+      return `<button class="ym" data-plm="${i + 1}"><span class="ymh">${n}${ftn ? `<small>${ftn} FT</small>` : ""}${anz ? `<small class="g">★ ${anz}</small>` : ""}</span>${planMonat(y, i + 1, set, vor, vorG, true)}</button>`; }).join("")}</div>${leg}
+      <p class="note">Monat antippen = Monatsansicht mit Feiertagen und Vorschlägen.</p>`;
+    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Feiertage ${y}</h3>${FT.map(([d, n]) => { const we = d.getDay() === 0 || d.getDay() === 6;
+      return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("")}</div>`;
+    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Meine Notizen ${y}</h3><textarea class="pln" id="plNote" rows="4" placeholder="z. B. Schulferien, Familienurlaub, Absprachen mit Kollegen">${esc(J.n || "")}</textarea></div>
+      <button class="btn" id="plPdf" style="width:100%">Als PDF ausgeben</button>`;
+  } else {
+    const shown = items.filter(x => plFilter === "alle" ? true : plFilter === "gut" ? x.r.r >= 3 : !!x.j.g);
+    h += `<div class="chips" id="plF" style="margin:0 0 10px">${[["alle", "Alle"], ["gut", "Lohnend (ab Faktor 3)"], ["gepl", "Nur geplant"]].map(([k, l]) => `<button data-plf="${k}" class="${plFilter === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <p class="note" style="margin:0 2px 10px">Leiste: <b>U?</b> = Vorschlag, <b>U</b> = Urlaub eingetragen, <b>D</b> = Dienst, <b>FT</b> = Feiertag. Arbeitstag antippen = Urlaub dazu oder weg.</p>`;
+    h += shown.length ? shown.map(x => planKarte(x, set, true)).join("") : `<p class="note">${plFilter === "gepl" ? "Noch nichts geplant. Mit ☆ einen Vorschlag merken." : "Keine Vorschläge gefunden."}</p>`;
+    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Lange Wochenenden ohne Urlaub</h3>${P.ohne.length ? P.ohne.map(r => `<div class="zrow"><span>${kurzDat(r.von)} – ${kurzDat(r.bis)}<small style="display:block;color:var(--mute)">${esc(planAnlass(r))}</small></span><b>${r.L} Tage</b></div>`).join("") : `<p class="note">keine in ${y}</p>`}</div>`;
+  }
+  h += `<p class="note" style="margin:10px 2px 0">Feiertage ${esc(blName)}${set.hsfrei ? ", 24./31.12. dienstfrei" : ""}. Nur auf diesem Gerät freigeschaltet.</p>`;
   $("plBody").innerHTML = h;
 }
 function planTagTipp(iso) {
@@ -1539,6 +1607,9 @@ function planAustragen(r) {
 $("plBody").addEventListener("click", e => {
   const tl = e.target.closest("[data-tld]"); if (tl) { planTagTipp(tl.dataset.tld); return; }
   const f = e.target.closest("[data-plf]"); if (f) { plFilter = f.dataset.plf; fillPlan(); return; }
+  const v = e.target.closest("[data-plv]"); if (v) { plView = v.dataset.plv; fillPlan(); $("plBody").scrollTop = 0; return; }
+  const ym = e.target.closest("[data-plm]"); if (ym) { plM = +ym.dataset.plm; plView = "monat"; fillPlan(); $("plBody").scrollTop = 0; return; }
+  const mv = e.target.closest("[data-plmv]"); if (mv) { planMonatWechsel(+mv.dataset.plmv); return; }
   const find = k => plData.out.find(r => planKey(r) === k);
   const g = e.target.closest("[data-plg]"); if (g) { const J = planJahr(plY, true), o = J.s[g.dataset.plg] = J.s[g.dataset.plg] || {}; o.g = !o.g; if (!o.g && !o.n) delete J.s[g.dataset.plg]; planSave(); fillPlan(); return; }
   const a = e.target.closest("[data-plin]"); if (a) { const r = find(a.dataset.plin); if (!r) return;
@@ -1555,9 +1626,10 @@ $("plBody").addEventListener("change", e => {
   if (t.dataset.pln) { const J = planJahr(plY, true), o = J.s[t.dataset.pln] = J.s[t.dataset.pln] || {}; o.n = t.value.trim(); if (!o.g && !o.n) delete J.s[t.dataset.pln]; planSave(); }
 });
 $("plBody").addEventListener("input", e => { if (e.target.classList.contains("pln")) { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; } });
-$("plPrev").onclick = () => { plY--; fillPlan(); $("plBody").scrollTop = 0; };
-$("plNext").onclick = () => { plY++; fillPlan(); $("plBody").scrollTop = 0; };
-function openPlan() { plY = cur.y; fillPlan(); openSheet("planS"); $("plBody").scrollTop = 0; }
+function planMonatWechsel(dm) { plM += dm; if (plM < 1) { plM = 12; plY--; } if (plM > 12) { plM = 1; plY++; } fillPlan(); $("plBody").scrollTop = 0; }
+$("plPrev").onclick = () => { if (plView === "monat") planMonatWechsel(-1); else { plY--; fillPlan(); $("plBody").scrollTop = 0; } };
+$("plNext").onclick = () => { if (plView === "monat") planMonatWechsel(1); else { plY++; fillPlan(); $("plBody").scrollTop = 0; } };
+function openPlan() { plY = cur.y; plM = cur.m; fillPlan(); openSheet("planS"); $("plBody").scrollTop = 0; }
 $("planCard").onclick = openPlan;
 let verTaps = [];
 function planTap() {
@@ -2286,7 +2358,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212l"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212n"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
