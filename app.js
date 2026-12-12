@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.60";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Startseite: Nacht, DuZ, Tagegeld als Kacheln, Urlaubszeitraum sauber";
+const APP_VERSION = "Version 1.61";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kacheln Dienstpaare, Resturlaub, F-Tage antippen";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -623,7 +623,7 @@ function render() {
   $("kSoll").textContent = de(S.soll); $("kIst").textContent = de(S.ist);
   const ks = $("kSaldo"); ks.textContent = deS(S.saldo); ks.className = S.saldo > 0.004 ? "pos" : S.saldo < -0.004 ? "neg" : "";
   { const yrA = calcYear(cur.y, 0, cur.m), yrJ = calcYear(cur.y, 0, 12), fb = fBilanz(cur.y, cur.m), vj = vorjahrRest(yrA, cur.m), vjJ = vorjahrRest(yrJ, 12), pOk = S.paare >= S.set.paare;
-    const tile = (st, ic, l, v, sub) => `<div class="amp ${st}"><span class="lbl"><i aria-hidden="true">${ic}</i>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const tile = (st, ic, l, v, sub) => `<div class="amp ${st}"${{"Dienstpaare": "paare", "F-Tage": "f"}[l] || (l.startsWith("Resturlaub") ? "url" : "") ? ` data-amp="${{"Dienstpaare": "paare", "F-Tage": "f"}[l] || "url"}" role="button" tabindex="0"` : ""}><span class="lbl"><i aria-hidden="true">${ic}</i>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
     $("kChips").innerHTML = `<div class="ampel">` +
       tile(pOk ? "g" : "r", pOk ? "✔" : "✕", "Dienstpaare", S.paare + " von " + S.set.paare, pOk ? "erfüllt" : "noch " + (S.set.paare - S.paare) + " fehlen") +
       tile(vjJ > 0 ? "y" : "g", vjJ > 0 ? "!" : "✔", "Resturlaub " + cur.y, esc(tg(yrJ.rest + ((djSonder(cur.y, 12) || {}).offen || 0))), ["ganzes Jahr, alles abgezogen", vjJ > 0 ? nf(vjJ) + " aus " + (cur.y - 1) + " verfallen 31.12." : yrJ.restZu ? "davon Zusatz " + nf(yrJ.restZu) : "", (() => { const s = djSonder(cur.y, 12); return s && s.offen ? "inkl. " + nf(s.offen) + " Sonderurlaub (Jubiläum)" : ""; })()].filter(Boolean).join(" · ")) +
@@ -1570,6 +1570,54 @@ function urlaubBloecke(y, art) {
   if (b) L.push(b); return L;
 }
 $("konto").addEventListener("click", e => { const k = e.target.closest("[data-urlt]"); if (!k) return; e.stopPropagation(); e.preventDefault(); const box = $("urlx"), auf = !box.classList.contains("auf"); box.classList.toggle("auf", auf); k.setAttribute("aria-expanded", auf); }, true);
+// 1.61: Ampel-Kacheln antippen → Einzelheiten (Dienstpaare, Urlaub, F-Tage)
+$("konto").addEventListener("click", e => { const k = e.target.closest("[data-amp]"); if (!k) return; e.stopPropagation(); e.preventDefault(); ampOeffnen(k.dataset.amp); }, true);
+function ampOeffnen(w) {
+  const y = cur.y, m = cur.m, Mn = MONATE_ANZ[m - 1], zr = (l, v, c) => `<div class="zrow${c ? " " + c : ""}"><span>${l}</span><b>${v}</b></div>`, h4 = t => `<h4 style="margin:12px 0 4px;font-size:14px;color:var(--navy2)">${t}</h4>`;
+  const heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const hm = x => { x = ((x % 24) + 24) % 24; const hh = Math.floor(x + 1e-6), mm = Math.round((x - hh) * 60); return pad2(hh) + ":" + pad2(mm); };
+  let T = "", H = "";
+  if (w === "paare") {
+    const {S} = calcMonth(y, m), md = monthData(y, m), set = S.set, L = [];
+    for (let t = 1; t <= S.tage; t++) { const d = md.days[t] || {}; if (ABW_ARTEN.includes(d.art || "") && !isKrPlan(d)) continue;
+      [[d.b1, d.e1], [d.b2, d.e2]].forEach(([b, e]) => { if (b && e) { const z = zeit(b); if (!isNaN(z)) L.push({t, z, txt: b + "–" + e}); } }); }
+    const P = []; let offen = null;
+    L.forEach(x => { if (offen) { const ab = Math.round(Math.abs(x.z - offen.z) * 1e4) / 1e4; if (ab >= set.wzMin && ab <= set.wzMax) { P.push([offen, x, ab]); offen = null; return; } } offen = x; });
+    T = "Dienstpaare im " + Mn + " " + y;
+    H = zr("Gezählt", S.paare + " von " + nf(set.paare) + (S.paare >= set.paare ? " ✔" : " – noch " + (set.paare - S.paare) + " fehlen"), "b") +
+      `<p class="note" style="margin:4px 0 0">Ein Paar = zwei Dienste hintereinander, deren Dienstbeginne ${nf(set.wzMin)}–${nf(set.wzMax)} Std. auseinanderliegen (Uhrzeit, nicht Datum).</p>` +
+      h4("Diese Dienste bilden ein Paar") + (P.length ? P.map(([a, b, ab], i) => `<div class="zrow" style="display:block"><b>${i + 1}. Paar</b> <small style="color:var(--mute)">· Beginn ${de(ab)} Std. auseinander</small><div style="white-space:nowrap">${kurzDat(new Date(y, m - 1, a.t))} ${esc(a.txt)}</div><div style="white-space:nowrap">${kurzDat(new Date(y, m - 1, b.t))} ${esc(b.txt)}</div></div>`).join("") : `<p class="note">Noch kein Paar in diesem Monat.</p>`) +
+      (P.length !== S.paare ? `<p class="note">Die App zählt wie deine Excel auch über einen zweiten Weg (alle Dienstbeginne des Monats). Darum können es ${S.paare} sein, auch wenn oben ${P.length} direkt hintereinander stehen.</p>` : "") +
+      h4("Alle Dienste mit Uhrzeit") + (L.length ? L.map(x => zr(kurzDat(new Date(y, m - 1, x.t)), esc(x.txt))).join("") : `<p class="note">Keine.</p>`);
+  } else if (w === "url") {
+    const Y = calcYear(y, 0, 12), vj = vorjahrRest(Y, 12), dj = djSonder(y, 12);
+    T = "Urlaub " + y;
+    H = h4("Das hast du noch (nach allen Einträgen " + y + ")") +
+      zr("Erholungsurlaub", tg(Y.restEr)) + (vj > 0 ? zr("davon aus " + (y - 1) + " (verfällt 31.12." + y + ")", tg(vj), "neg") : "") +
+      zr("Zusatzurlaub (§ 12 EUrlV)", tg(Y.restZu)) + (dj ? zr("Sonderurlaub Dienstjubiläum", tg(dj.offen)) : "") +
+      zr("<b>Zusammen</b>", tg(Y.rest + (dj ? dj.offen : 0)), "b") +
+      h4("So setzt es sich zusammen") + zr("Jahresurlaub " + y, tg(Y.anspruch)) + zr("+ Rest aus " + (y - 1), tg(Y.yi.rest || 0)) + zr("+ Zusatzurlaub (aus " + (y - 1) + " erarbeitet)", tg(Y.yi.zuvj || 0)) +
+      zr("− eingetragen " + y, tg(Y.urlaub)) + `<p class="note" style="margin:4px 0 0">Eingetragener Urlaub geht zuerst vom Zusatzurlaub ab, dann vom ältesten Erholungsurlaub. Neu erarbeiteter Zusatzurlaub (${tg(Y.zu.t28)}) gilt erst ab 1.1.${y + 1}.</p>`;
+    const B = urlaubBloecke(y), S2 = urlaubBloecke(y, "Sonderurlaub");
+    H += h4("Eingetragene Urlaube " + y) + (B.length ? B.map(b => zr(`<span style="white-space:nowrap">${kurzDat(b.von)}${+b.bis !== +b.von ? " – " + kurzDat(b.bis) : ""}</span>`, b.n + (b.n === 1 ? " Tag" : " Tage") + (b.bis < heute ? " ✓" : ""), b.bis < heute ? "vorbei" : "")).join("") : `<p class="note">Noch kein Urlaub eingetragen.</p>`) +
+      (S2.length ? h4("Sonderurlaub " + y) + S2.map(b => zr(`<span style="white-space:nowrap">${kurzDat(b.von)}${+b.bis !== +b.von ? " – " + kurzDat(b.bis) : ""}</span>`, b.n + (b.n === 1 ? " Tag" : " Tage"))).join("") : "") +
+      `<p class="note">✓ = schon genommen.</p>`;
+  } else if (w === "f") {
+    const yi = yearIn(y), mitFt = setting("set_fwe") === "Sa, So und Feiertage";
+    T = "F-Tage " + y + " bis " + Mn;
+    H = zr("Stand Ende " + Mn, fText(fBilanz(y, m)), "b") + zr("Übertrag aus " + (y - 1), nf(yi.fvj || 0)) +
+      `<p class="note" style="margin:4px 0 0">Für jeden Dienst an ${mitFt ? "Samstag, Sonntag oder Feiertag" : "Samstag oder Sonntag"} steht dir ein F-Tag zu.</p>`;
+    for (let i = m; i >= 1; i--) { const x = fMonat(y, i), md = monthData(y, i), F = [];
+      for (let t = 1; t <= new Date(y, i, 0).getDate(); t++) { const d = md.days[t]; if (d && d.art === "F") F.push(t); }
+      if (!x.tage.length && !F.length) continue;
+      H += h4(MONATE_ANZ[i - 1] + ` <small style="color:var(--mute);font-weight:600">· Dienste ${x.we} : F ${x.f}</small>`) +
+        x.tage.map(t => { const d = md.days[t] || {}, dt = new Date(y, i - 1, t); return zr("Dienst " + kurzDat(dt), esc([d.b1 && d.e1 ? d.b1 + "–" + d.e1 : "", d.b2 && d.e2 ? d.b2 + "–" + d.e2 : ""].filter(Boolean).join(" · ")) + (feiertagName(dt, calcMonth(y, i).S.set) ? " (Feiertag)" : "")); }).join("") +
+        F.map(t => zr("F-Tag " + kurzDat(new Date(y, i - 1, t)), "genommen", "pos")).join(""); }
+  }
+  $("ampT").textContent = T; $("ampL").innerHTML = H; $("ampDlg").classList.add("open"); $("ampL").scrollTop = 0;
+}
+$("ampOk").onclick = () => $("ampDlg").classList.remove("open");
+$("ampDlg").addEventListener("click", e => { if (e.target.id === "ampDlg") $("ampDlg").classList.remove("open"); });
 function urlaubKarte() {
   if (!$("urlx")) return;
   const heute = new Date(); heute.setHours(0, 0, 0, 0);
@@ -2531,7 +2579,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z3"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z4"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
