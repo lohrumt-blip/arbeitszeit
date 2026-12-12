@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.58";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Resturlaub und DA aufs Jahr, Brückentage im Urlaubsplaner, Tagegeld gesondert";
+const APP_VERSION = "Version 1.59";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Urlaube auf der Startseite mit Zeitraum und Anzahl";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1573,9 +1573,15 @@ $("konto").addEventListener("click", e => { const k = e.target.closest("[data-ur
 function urlaubKarte() {
   if (!$("urlx")) return;
   const heute = new Date(); heute.setHours(0, 0, 0, 0);
-  const alle = [heute.getFullYear(), heute.getFullYear() + 1].flatMap(urlaubBloecke), jetzt = alle.find(b => b.von <= heute && b.bis >= heute), naechst = alle.find(b => b.von > heute);
-  $("urlS").innerHTML = jetzt ? `☀ Du hast Urlaub – bis ${kurzDat(jetzt.bis)}` : naechst ? (() => { const t = Math.round((naechst.von - heute) / 864e5); return `☀ Nächster Urlaub in ${t} ${t === 1 ? "Tag" : "Tagen"} · ab ${kurzDat(naechst.von)}`; })() : "☀ Noch kein Urlaub geplant";
   const B = urlaubBloecke(cur.y), summe = B.reduce((a, b) => a + b.n, 0);
+  // 1.59: Jahre einzeln aufrufen (flatMap gab den Index als zweiten Wert mit → Folgejahr wurde nicht gefunden)
+  const jahre = [...new Set([heute.getFullYear(), heute.getFullYear() + 1, cur.y])].sort();
+  const alle = jahre.flatMap(j => urlaubBloecke(j)), jetzt = alle.find(b => b.von <= heute && b.bis >= heute), naechst = alle.find(b => b.von > heute);
+  const zr = b => kurzDat(b.von) + (+b.bis !== +b.von ? " – " + kurzDat(b.bis) : "");
+  const haupt = jetzt ? `☀ Du hast Urlaub: ${zr(jetzt)}` : naechst ? (() => { const t = Math.round((naechst.von - heute) / 864e5); return `☀ Nächster Urlaub in ${t} ${t === 1 ? "Tag" : "Tagen"}: ${zr(naechst)}`; })() : B.length ? "☀ Kein weiterer Urlaub geplant" : "☀ Noch kein Urlaub geplant";
+  const offen = B.filter(b => b.bis >= heute).length;
+  const unter = B.length ? `${B.length} ${B.length === 1 ? "Urlaub" : "Urlaube"} ${cur.y} geplant · ${summe} ${summe === 1 ? "Tag" : "Tage"}${offen < B.length ? " · " + (B.length - offen) + " vorbei" : ""}` : "";
+  $("urlS").innerHTML = `<span style="flex:1;min-width:0">${haupt}${unter ? `<small style="display:block;font-weight:600;color:var(--mute);font-size:12px">${unter}</small>` : ""}</span>`;
   const DB = urlaubBloecke(cur.y, "DA"), daN = DB.reduce((a, b) => a + b.n, 0), dS = daStd(cur.y);
   const daL = DB.length ? `<span class="zrow" style="font-weight:700;margin-top:8px"><span>DA ${cur.y}</span><span>${daN} ${daN === 1 ? "Tag" : "Tage"} · −${de(daN * dS)} Std.</span></span>` + DB.map(b => `<span class="zrow${b.bis < heute ? " vorbei" : ""}"><span>${kurzDat(b.von)}${+b.bis !== +b.von ? " – " + kurzDat(b.bis) : ""}</span><b>${b.n} ${b.n === 1 ? "Tag" : "Tage"} · −${de(b.n * dS)} Std.</b></span>`).join("") : "";
   $("urlL").innerHTML = (B.length ? `<span class="zrow" style="font-weight:700"><span>Urlaub ${cur.y}</span><span>${summe} ${summe === 1 ? "Tag" : "Tage"}</span></span>` + B.map(b => `<span class="zrow${b.bis < heute ? " vorbei" : ""}"><span>${kurzDat(b.von)}${+b.bis !== +b.von ? " – " + kurzDat(b.bis) : ""}</span><b>${b.n} ${b.n === 1 ? "Tag" : "Tage"}</b></span>`).join("") : `<span class="note" style="display:block">In ${cur.y} ist noch kein Urlaub eingetragen.</span>`) + daL;
@@ -2525,7 +2531,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z2"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
