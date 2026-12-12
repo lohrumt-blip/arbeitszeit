@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.47";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Online-Daten: Ferien, Feiertage, Sport";
+const APP_VERSION = "Version 1.49";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Sport: jedes Spiel und Rennen direkt am Tag";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1172,7 +1172,7 @@ const FOLDS = [
   ["ein", "🧾", "Einkommen: Gehalt und Steuer", "Besoldung selbst eintragen, Lohnsteuer, Kirchensteuer", ["#Steuer", "set_stmodus", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_lstref", "set_faktor", "set_stfb", "set_kist", "set_kistland", "set_dwzfrei", "#Nur bei Rechenart Prozent", "set_lst", "set_kistsatz", "set_soli", "#Gehalt (Besoldung)", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz"]],
   ["hund", "🐕", "Hundewesen", "Aufwandsentschädigung, Pflegezeit, Tierarzt", ["set_hund", "set_hundort", "set_hundae1", "set_hundae2", "set_hundst", "set_hundmin", "set_hundtage", "@hz"]],
   ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
-  ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
+  ["onl", "📡", "Sport lädt sofort beim Anschalten", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
 const foldOpen = new Set();
 function fillSettings() {
@@ -2360,7 +2360,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212o"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212q"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2424,6 +2424,7 @@ const SP_LIGEN = [["bl1", "1. Bundesliga", "1. BL", ["bl1"]], ["bl2", "2. Bundes
 const TURNIERE = [["WM 2026", "2026-06-11", "2026-07-19", ["wm26", "wm2026"]], ["EM 2028", "2028-06-09", "2028-07-09", ["em28", "em2028", "em"]], ["WM 2030", "2030-06-08", "2030-07-21", ["wm30", "wm2030", "wm"]]];
 const spAn = k => setting("set_sp_" + k) === "Ja";
 const sportAn = () => SP_LIGEN.some(([k]) => spAn(k)) || spAn("tur") || setting("set_sp_f1") !== "Nein" || korrR().sp.length > 0;
+const kurzN = (lang, kurz) => kurz && kurz.length >= 3 ? kurz : lang;
 const f1Name = n => "GP " + String(n || "").replace(/\s*Grand Prix\s*/i, " ").trim();
 function spIndex() {
   const sig = JSON.stringify([SP_LIGEN.map(([k]) => setting("set_sp_" + k)), setting("set_sp_tur"), setting("set_sp_f1"), setting("set_spteam"), ONL.tsSport || 0, (state.settings._korr || {}).sp]);
@@ -2433,38 +2434,34 @@ function spIndex() {
   const sp = ONL.sp || {};
   SP_LIGEN.forEach(([k, , kurz]) => { if (!spAn(k)) return;
     Object.keys(sp).filter(x => x.split("/")[0] === k).forEach(x => {
-      const proTag = {};
-      (sp[x].list || []).forEach(([d, uz, t1, t2, res, gr]) => {
-        const zeile = `${uz} ${t1} – ${t2}${res ? " " + res : ""}`;
-        if (team) { if (trifft(t1, t2)) add(d, {i: "⚽", k: `${kurz} ${t1} – ${t2} ${uz}${res ? " (" + res + ")" : ""}`, l: [zeile], g: gr}); return; }
-        (proTag[d] = proTag[d] || {n: 0, gr, l: []}).n++; proTag[d].l.push(zeile);
+      (sp[x].list || []).forEach(([d, uz, t1, t2, res, gr, s1, s2]) => {
+        if (team && !trifft(t1, t2)) return;
+        add(d, {i: "⚽", uz, k: `${kurzN(t1, s1)} – ${kurzN(t2, s2)}${res ? " " + res : ""}`, lg: kurz, g: gr, lang: `${t1} – ${t2}`});
       });
-      Object.entries(proTag).forEach(([d, o]) => add(d, {i: "⚽", k: `${kurz} · ${o.n} ${o.n === 1 ? "Spiel" : "Spiele"}`, g: o.gr, l: o.l.sort()}));
     });
   });
   if (spAn("tur")) TURNIERE.forEach(([n, a, z]) => {
     add(a, {i: "🏆", k: n + " – Eröffnung"}); add(z, {i: "🏆", k: n + " – Finale"});
     const x = sp["tur/" + n];
-    if (x) (x.list || []).forEach(([d, uz, t1, t2, res, gr]) => { if (/deutschland|germany/i.test(t1 + " " + t2) || trifft(t1, t2)) add(d, {i: "🏆", k: `${n.split(" ")[0]} ${t1} – ${t2} ${uz}${res ? " (" + res + ")" : ""}`, g: gr}); });
+    if (x) (x.list || []).forEach(([d, uz, t1, t2, res, gr]) => { if (/deutschland|germany/i.test(t1 + " " + t2) || trifft(t1, t2)) add(d, {i: "🏆", uz, k: `${t1} – ${t2}${res ? " " + res : ""}`, lg: n.split(" ")[0], g: gr}); });
   });
   const f1 = setting("set_sp_f1");
   if (f1 !== "Nein") Object.values(ONL.f1 || {}).forEach(L => L.forEach(([d, uz, n, typ]) => {
-    if (typ === "R") add(d, {i: "🏎", k: `${f1Name(n)} ${uz}`.trim()});
-    else if (f1 === "Rennen + Qualifying") add(d, {i: "🏎", k: `${typ === "S" ? "Sprint" : "Quali"} ${f1Name(n).slice(3)} ${uz}`.trim()});
+    if (typ === "R") add(d, {i: "🏎", uz, k: f1Name(n), lg: "F1"});
+    else if (f1 === "Rennen + Qualifying") add(d, {i: "🏎", uz, k: `${typ === "S" ? "Sprint" : "Quali"} ${f1Name(n).slice(3)}`, lg: "F1"});
   }));
   (korrR().sp || []).forEach((x, i) => add(x.d, {i: "📌", k: x.t || "Termin", hi: i}));
+  Object.values(ix).forEach(L => L.sort((a, b) => (a.uz || "99") < (b.uz || "99") ? -1 : (a.uz || "99") > (b.uz || "99") ? 1 : 0));
   spMemo = {sig, ix}; return ix;
 }
 function sportTag(y, m, t) { return spIndex()[y + "-" + pad2(m) + "-" + pad2(t)] || []; }
 function sportTags(y, m, t) {
   const L = sportTag(y, m, t); if (!L.length) return [];
-  const o = L.slice(0, 2).map(x => `<span class="tag sp">${x.i} ${esc(x.k)}</span>`);
-  if (L.length > 2) o.push(`<span class="tag sp">+${L.length - 2}</span>`);
-  return o;
+  return [`<span class="spl">${L.map(x => `<span class="spr"><i aria-hidden="true">${x.i}</i><b>${esc(x.uz || "")}</b><span>${esc(x.k)}</span>${x.lg ? `<small>${esc(x.lg)}</small>` : ""}</span>`).join("")}</span>`];
 }
 function sportInfo(y, m, t) {
   const L = sportTag(y, m, t); if (!L.length) return "";
-  return `<b>Sport an diesem Tag</b>` + L.map(x => `<div class="spz">${x.i} ${esc(x.k)}${x.g ? ` <small>${esc(x.g)}</small>` : ""}${x.l && x.l.length > 1 ? `<details><summary>alle Spiele</summary>${x.l.map(z => `<div>${esc(z)}</div>`).join("")}</details>` : ""}</div>`).join("") + `<small>Stand: ${ONL.tsSport ? new Date(ONL.tsSport).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "nur eigene Einträge"} · ⚙︎ → Online-Daten</small>`;
+  return `<b>Sport an diesem Tag</b>` + L.map(x => `<div class="spz">${x.i} ${x.uz ? "<b>" + esc(x.uz) + "</b> " : ""}${esc(x.lang || x.k)}${x.lang && / \d+:\d+$/.test(x.k) ? " " + esc(x.k.split(" ").pop()) : ""} <small>${esc([x.lg, x.g].filter(Boolean).join(" · "))}</small></div>`).join("") + `<small>Stand: ${ONL.tsSport ? new Date(ONL.tsSport).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "nur eigene Einträge"} · ⚙︎ → Online-Daten</small>`;
 }
 
 // Abruf
@@ -2509,7 +2506,7 @@ async function onlAktualisieren(was, still) {
         let best = null;
         for (const c of cand) { try { const j = await holJson(`https://api.openligadb.de/getmatchdata/${c.replace("{Y}", season)}/${season}`);
           const list = (j || []).filter(x => x.matchDateTime).map(x => { const er = (x.matchResults || []).slice().sort((p, q) => (q.resultTypeID || 0) - (p.resultTypeID || 0))[0];
-            return [x.matchDateTime.slice(0, 10), x.matchDateTime.slice(11, 16), (x.team1 || {}).teamName || "?", (x.team2 || {}).teamName || "?", x.matchIsFinished && er ? er.pointsTeam1 + ":" + er.pointsTeam2 : "", (x.group || {}).groupName || ""]; });
+            return [x.matchDateTime.slice(0, 10), x.matchDateTime.slice(11, 16), (x.team1 || {}).teamName || "?", (x.team2 || {}).teamName || "?", x.matchIsFinished && er ? er.pointsTeam1 + ":" + er.pointsTeam2 : "", (x.group || {}).groupName || "", (x.team1 || {}).shortName || "", (x.team2 || {}).shortName || ""]; });
           if (!best || list.length > best.list.length) best = {sc: c, list}; } catch (e) { if (!best) best = null; } }
         if (best && best.list.length) { ONL.sp[key] = {sc: best.sc, list: best.list, ts: Date.now()}; return [label, best.list.length]; }
         return [label, best ? 0 : -1];
@@ -2598,6 +2595,17 @@ $("setBody").addEventListener("click", async e => {
   else if (a === "spDel") korrW(o => { o.sp = (o.sp || []).filter((x, i) => i !== +v); });
   else return;
   korrNeu();
+});
+
+// Sport angeschaltet → sofort laden (nicht erst beim nächsten Öffnen), Ergebnis sichtbar
+$("setBody").addEventListener("change", async e => {
+  const i = e.target.closest("[data-s]"); if (!i || !/^set_sp_(bl1|bl2|dfb|ucl|uel|tur|f1)$/.test(i.dataset.s) || i.value === "Nein") return;
+  if (!navigator.onLine) { toast("Kein Internet – Sporttermine werden geholt, sobald du online bist."); return; }
+  toast("⏳ Sporttermine werden geholt …");
+  const t = await onlAktualisieren({sport: true}, true);
+  const m = $("onlMsg"); if (m && t) m.textContent = t;
+  const box = $("onlBox"); if (box) { box.outerHTML = onlHtml(); const m2 = $("onlMsg"); if (m2) m2.textContent = t || ""; }
+  toast(t && /Sport: /.test(t) ? "✓ Sporttermine geladen – siehe Kalender." : "Sporttermine nicht erreichbar – Einzelheiten unter „Jetzt aktualisieren“.");
 });
 
 // ---------- Hilfen
