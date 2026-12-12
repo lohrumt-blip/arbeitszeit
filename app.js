@@ -9,13 +9,13 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.39";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Dienstvorlagen, Ampel, Hinweise, Vorjahresvergleich";
+const APP_VERSION = "Version 1.40";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · schlanker: Heute, Wischen, Einfache Ansicht";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
-Object.assign(DEFAULTS, {set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
+Object.assign(DEFAULTS, {set_einfach: "Ja", set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
   set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
@@ -633,10 +633,16 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
+  heuteKarte();
   const md = monthData(cur.y, cur.m);
-  const today = new Date(); let html = "";
+  const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
     const p = "r" + t + "_", d = md.days[t] || {};
+    if (weZu && (sty[t] === "sa" || sty[t] === "so") && !hatEintrag(d)) {
+      if (sty[t] === "sa" || !html.endsWith("<!--we-->")) { let e = t; while (e + 1 <= S.tage && (sty[e + 1] === "sa" || sty[e + 1] === "so") && !hatEintrag(md.days[e + 1])) e++;
+        html += `<button class="day wez" data-t="${t}"><span>${e > t ? t + ".–" + e + "." : t + "."} ${e > t ? "Wochenende" : esc(out[p + "tag"])} · frei</span></button><!--we-->`; weN++; t = e; }
+      continue;
+    }
     const art = d.art || "", hasT = (d.b1 && d.e1) || (d.b2 && d.e2);
     let main = "", cls = "t";
     if (hasT) {
@@ -662,13 +668,14 @@ function render() {
     const sal = out[p + "saldo"];
     const isToday = today.getFullYear() === cur.y && today.getMonth() + 1 === cur.m && today.getDate() === t;
     const fe = ferienTag(cur.y, cur.m, t), feT = fe ? (fe.erster ? "ab hier " + fe.name : fe.letzter ? fe.name + " bis hier" : fe.name) : "";
-    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${isToday ? " today" : ""}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
+    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
       <div class="d"><b>${t}</b><span>${esc(out[p + "tag"])}</span></div>
       <div class="m"><div class="${cls}">${esc(main)}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}</div>
       <div class="r">${out[p + "netto"] ? `<b>${out[p + "netto"]}</b>` : ""}${sal ? `<span class="${sal[0] === "+" ? "pos" : "neg"}">${sal.replace("-", "−")}</span>` : ""}</div>
     </button>`;
   }
   $("list").innerHTML = html;
+  $("weTog").textContent = weZu ? "Wochenenden ohne Eintrag aufklappen" : "Wochenenden ohne Eintrag zuklappen";
   $("sync").textContent = syncNote;
 }
 // Resturlaub aus dem Vorjahr, der bis Monat m noch nicht genommen ist (älterer Urlaub zuerst) – verfällt 31.12. (§ 7 EUrlV: 12 Monate nach Ende des Urlaubsjahres)
@@ -681,6 +688,23 @@ function hinweise(Y, vj) {
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
   return L;
 }
+function dienstText(rec) {
+  if (!rec) return "";
+  const z = [rec.b1 && rec.e1 ? rec.b1 + "–" + rec.e1 : "", rec.b2 && rec.e2 ? rec.b2 + "–" + rec.e2 : ""].filter(Boolean).join(" · ");
+  if (ABW_ARTEN.includes(rec.art) || rec.art === "frei") return artName(rec.art);
+  if (!z) return rec.art && rec.art !== "Dienst" ? artName(rec.art) : rec.termin ? rec.termin : "";
+  const v = vorlage(rec.b1 + "–" + rec.e1);
+  return (rec.art && rec.art !== "Dienst" ? artName(rec.art) + " " : v.n ? v.n + " " : "") + z;
+}
+function heuteKarte() {
+  const h = new Date(), heute = new Date(h.getFullYear(), h.getMonth(), h.getDate()), recH = (monthData(heute.getFullYear(), heute.getMonth() + 1).days || {})[heute.getDate()];
+  let naechst = null;
+  for (let i = 1; i <= 60 && !naechst; i++) { const d = new Date(heute); d.setDate(d.getDate() + i); const r = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()];
+    if (r && ((r.b1 && r.e1) || (r.b2 && r.e2)) && !ABW_ARTEN.includes(r.art) && r.art !== "frei") naechst = {d, r}; }
+  const tH = dienstText(recH) || (frei(heute, calcMonth(heute.getFullYear(), heute.getMonth() + 1).S.set) ? "frei" : "noch nichts eingetragen");
+  $("heute").innerHTML = `<div><span class="lbl">Heute · ${kurzDat(heute)}</span><b>${esc(tH)}</b></div><div class="nx"><span class="lbl">Nächster Dienst</span><b>${naechst ? esc(kurzDat(naechst.d)) + "<br>" + esc(dienstText(naechst.r)) : "–"}</b></div>`;
+}
+$("heute").onclick = () => { const h = new Date(); cur = {y: h.getFullYear(), m: h.getMonth() + 1}; render(); openDayFn(h.getDate()); };
 function artName(a) { const x = ARTEN.find(z => z[0] === a); return x ? x[1].replace(/­/g, "") : a; }
 function tagCls(a) { return a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : (a === "DA" || a === "F" || a === "Freizeitausgleich") ? "f" : ""; }
 
@@ -872,7 +896,7 @@ function zeitLoeschen(k) {
 $("dBody").addEventListener("click", e => {
   const c = e.target.closest("[data-clr]"); if (c) { $(c.dataset.clr).value = ""; setField(c.dataset.clr, ""); }
   const p = e.target.closest("[data-p]");
-  if (p) { const [b, en] = p.dataset.p.split("–"), v = vorlage(p.dataset.p); const d = dayRec(true); d.b1 = b; d.e1 = en; if (!d.art) d.art = "";
+  if (p) { state.settings._lastp = p.dataset.p; const [b, en] = p.dataset.p.split("–"), v = vorlage(p.dataset.p); const d = dayRec(true); d.b1 = b; d.e1 = en; if (!d.art) d.art = "";
     if (v.art && (!d.art || ["Dienst", "AD", "B", "Mobiles Arbeiten"].includes(d.art))) d.art = v.art; if (v.p) d.pause = v.p; touch(); fillDay(); }
 });
 $("plus").addEventListener("input", () => { const d = dayRec(true); d.plus = $("plus").value.trim(); touch(); fillDay(true); });
@@ -892,10 +916,30 @@ $("dCopy").onclick = () => {
   const d = dayRec(true); ["art", "b1", "e1", "b2", "e2", "pause"].forEach(f => d[f] = src[f] || ""); touch(); fillDay(); toast("Vom Vortag übernommen.");
 };
 $("dClear").onclick = () => { const md = monthData(cur.y, cur.m, true); delete md.days[openDay]; touch(); fillDay(); toast("Tag geleert."); };
-$("list").addEventListener("click", e => { const b = e.target.closest(".day"); if (b) openDayFn(+b.dataset.t); });
+$("list").addEventListener("click", e => { if (Date.now() - lpAt < 900) return; const b = e.target.closest(".day"); if (b) openDayFn(+b.dataset.t); });
+// langer Druck auf einen Tag = zuletzt benutzte Vorlage eintragen; waagerecht wischen = Monat wechseln
+let lpAt = 0, lpT = null, tx = 0, ty = 0, tt0 = 0;
+function vorlageEintragen(t) {
+  const k = state.settings._lastp && zeitenListe().includes(state.settings._lastp) ? state.settings._lastp : zeitenListe().find(x => vorlage(x).n);
+  if (!k) { toast("Erst einmal im Tag eine gespeicherte Zeit antippen – die nimmt der lange Druck dann."); return; }
+  const md = monthData(cur.y, cur.m, true), d = md.days[t];
+  if (hatEintrag(d)) { toast(t + ". hat schon einen Eintrag – zum Ändern kurz antippen."); return; }
+  const [b, e] = k.split("–"), v = vorlage(k), r = {b1: b, e1: e}; if (v.art) r.art = v.art; if (v.p) r.pause = v.p;
+  md.days[t] = r; md.t = Date.now(); persist("m-" + mkey(cur.y, cur.m)); render(); toast(t + ".: " + (v.n ? v.n + " " : "") + k + " eingetragen");
+  if (navigator.vibrate) navigator.vibrate(25);
+}
+$("list").addEventListener("touchstart", e => { const b = e.target.closest(".day"); const T = e.touches[0]; tx = T.clientX; ty = T.clientY; tt0 = Date.now(); clearTimeout(lpT);
+  if (b) lpT = setTimeout(() => { lpAt = Date.now(); vorlageEintragen(+b.dataset.t); }, 600); }, {passive: true});
+$("list").addEventListener("touchmove", e => { const T = e.touches[0]; if (Math.abs(T.clientX - tx) > 10 || Math.abs(T.clientY - ty) > 10) clearTimeout(lpT); }, {passive: true});
+$("list").addEventListener("touchend", () => clearTimeout(lpT), {passive: true});
+$("list").addEventListener("contextmenu", e => { if (e.target.closest(".day")) e.preventDefault(); });
+document.querySelector("main.wrap").addEventListener("touchstart", e => { const T = e.touches[0]; tx = T.clientX; ty = T.clientY; tt0 = Date.now(); }, {passive: true});
+document.querySelector("main.wrap").addEventListener("touchend", e => { if (Date.now() - lpAt < 900 || document.querySelector(".sheet.open")) return; const T = e.changedTouches[0], dx = T.clientX - tx, dy = T.clientY - ty;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - tt0 < 700) go(dx < 0 ? 1 : -1); }, {passive: true});
 
 // ---------- Monat wechseln
 function go(dm) { let m = cur.m + dm, y = cur.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } cur = {y, m}; render(); window.scrollTo(0, 0); }
+$("weTog").onclick = () => { if (state.settings._wezu === "Ja") delete state.settings._wezu; else state.settings._wezu = "Ja"; state.settingsT = Date.now(); persist("settings"); render(); };
 $("prevM").onclick = () => go(-1); $("nextM").onclick = () => go(1);
 let pickY = cur.y;
 function fillYears() {
@@ -1084,7 +1128,11 @@ function fillSettings() {
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
     <button class="btn ghost" id="setReset" style="width:100%;margin-top:6px">Alle Sätze auf Standard zurücksetzen</button>
     <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p>`;
-  FOLDS.forEach(([id, ic, t, hint, keys]) => {
+  const einfach = setting("set_einfach") === "Ja", stGesetzt = ["set_stbrutto", "set_pkv", "set_stkl", "set_kfb", "set_faktor", "set_lstref", "set_stfb"].some(k => state.settings[k]);
+  const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt) || (id === "hund" && setting("set_hund") !== "Ja"));
+  const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
+  h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
+  FOLDS.forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
     keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@vorl") b += vorlHtml(); else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
@@ -1098,13 +1146,13 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
-    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _planer: state.settings._planer, _plan: state.settings._plan}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    const keep = {}; ["set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
   const i = e.target.closest("[data-s]"); if (!i) return;
-  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render();
+  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings();
 });
 // Hundewesen: zusätzliche Zeiten mit Datum (Tierarzt / Sonstiges) – landen beim jeweiligen Tag (Felder htz/hso)
 const HZ = [["htz", "Tierarzt"], ["hso", "Sonstiges mit Hund"]];
@@ -2174,7 +2222,17 @@ function makeZuPdf(y) {
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {hinweise, vorjahrRest, vglHtml, calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+// PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
+let pdfLaden = null;
+function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212h"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+document.addEventListener("click", e => {
+  if (window.jspdf) return;
+  const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); toast("PDF wird vorbereitet …");
+  ladePdf().then(() => b.click(), () => toast("PDF-Programm konnte nicht geladen werden. Bitte einmal mit Internet öffnen."));
+}, true);
+window.__az = {ladePdf, hinweise, vorjahrRest, vglHtml, calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;
