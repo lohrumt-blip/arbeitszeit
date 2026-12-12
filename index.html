@@ -252,6 +252,8 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 .amp.y{border-left-color:var(--acc)}.amp.y .lbl i{background:var(--acc)}.amp.n{border-left-color:var(--navy2)}.amp.n .lbl i{background:var(--navy2)}
 #ampL .zrow{display:flex;justify-content:space-between;gap:10px}#ampL .zrow.vorbei{opacity:.6}#ampL .zrow.b{font-weight:700}#ampL .zrow.neg b{color:var(--bad)}#ampL .zrow.pos b{color:var(--ok)}#ampL .zrow b{white-space:nowrap;text-align:right}.amp[data-amp]{cursor:pointer}.amp[data-amp]{position:relative}.amp[data-amp]::after{content:"›";position:absolute;right:10px;bottom:6px;color:var(--mute);font-size:18px;font-weight:700}
 .bakh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:var(--yel);border-radius:14px;padding:10px 12px;margin:0 0 10px}.bakh>span{flex:1 1 180px;min-width:0}.bakh small{display:block;color:var(--mute);font-size:12px}.bakh .bakb{display:flex;gap:6px;margin-left:auto}.bakh[hidden]{display:none!important}
+.day .s.pts{display:flex}.ptl{color:var(--acc);font-weight:600;white-space:nowrap}.ptz{display:flex;justify-content:space-between;align-items:center;gap:8px}.ptz small{color:var(--mute)}#ptX{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.day.hpt{background-image:repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,var(--acc) 9%,transparent) 9px 11px)}.pth{background:var(--card);border-radius:14px;padding:10px 12px;margin:0 0 10px;border-left:4px solid var(--acc)}.pth[hidden],body.x-pt #ptHint{display:none!important}.pth h4{margin:0 0 4px;font-size:15px}.pth .zrow{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:none;font:inherit;color:var(--ink);text-align:left;padding:7px 0;gap:8px}.pth .zrow span{min-width:0}
 .ampx{width:100%;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.ampx>div{background:var(--chip);border-radius:10px;padding:6px 8px;min-width:0}.ampx span{display:block;font-size:11.5px;color:var(--mute);line-height:1.25}.ampx b{display:block;font-size:15px;color:var(--ink);white-space:nowrap}
 .hinw{background:var(--card);border-radius:18px;margin-top:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:0 16px}
 .hinw summary{list-style:none;display:flex;align-items:center;gap:8px;padding:12px 0;font-weight:700;font-size:15px;cursor:pointer}.hinw summary::-webkit-details-marker{display:none}
@@ -298,6 +300,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
     <span class="urlx" id="urlx"><span class="urlS" id="urlS" role="button" aria-expanded="false" data-urlt>☀ Nächster Urlaub</span><span id="urlL"></span></span>
     <div class="more">Alle Summen und Überträge ›</div>
   </button>
+  <div class="pth" id="ptHint" hidden><h4>📌 Private Termine</h4><div id="ptHL"></div></div>
   <div class="bakh" id="bakHint" hidden><span>💾 <b id="bakT">Letzte Sicherung</b><small>Deine Daten liegen nur auf diesem Handy.</small></span><div class="bakb"><button class="btn small" id="bakLater">Später</button><button class="btn pri small" id="bakGo">Jetzt sichern</button></div></div>
   <details class="hinw" id="hinw" hidden><summary>💡 Hinweise &amp; Termine <span class="hn" id="hinwN">0</span><b class="chev">›</b></summary><ul id="hinwL"></ul><div id="hinwT"></div></details>
   <button class="ueb" id="ueb" hidden aria-label="Überträge anzeigen und ändern">
@@ -355,6 +358,14 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
       </div>
       <div class="sec"><h3>Pause</h3><div class="grid3" id="dPause"></div></div>
       <div class="sec"><h3>Termin</h3><div class="grid3" id="dTermin"></div></div>
+      <div class="sec ptsec"><h3>Private Termine <button class="ib" data-ib aria-label="Info">i</button></h3>
+        <p class="note inf" style="margin:0 0 8px">Nur für dich: erscheinen in der Monatsliste und beim Übernehmen in den iPhone-Kalender (📅 unten auf der Startseite), aber nie in den Arbeitszeit- oder Zulagen-PDFs. Zählen nicht zur Arbeitszeit.</p>
+        <div id="ptL"></div>
+        <div class="chips" id="ptArt" style="margin:8px 0"></div>
+        <input id="ptX" placeholder="z. B. Zahnarzt, Elternabend …" autocomplete="off" style="width:100%">
+        <div class="grid2" style="margin-top:6px"><label class="fld" style="margin:0"><span>Uhrzeit (frei lassen = ganztägig)</span><input type="time" id="ptUz"></label><label class="fld" style="margin:0"><span>bis</span><input type="time" id="ptBis"></label></div>
+        <button class="btn pri" id="ptAdd" style="width:100%;margin-top:8px">+ Termin eintragen</button>
+      </div>
       <div class="sec">
         <h3>Ergebnis für diesen Tag</h3>
         <div class="res" id="dRes"></div>
@@ -515,7 +526,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212z5"></script>
-<script src="app.js?v=20261212z5"></script>
+<script src="calc.js?v=20261212z6"></script>
+<script src="app.js?v=20261212z6"></script>
 </body>
 </html>

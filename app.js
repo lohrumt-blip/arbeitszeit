@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.62";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Erinnerung an die Sicherung";
+const APP_VERSION = "Version 1.63";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Private Termine mit Erinnerung und im Kalender-Export";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -641,7 +641,7 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
-  heuteKarte(); urlaubKarte(); bakHinweis();
+  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
@@ -668,6 +668,7 @@ function render() {
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
     { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
     const spT = sportTags(cur.y, cur.m, t);
+    const ptT = Array.isArray(d.pt) ? d.pt.map(x => `<span class="ptl">${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}</span>`) : [];
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (det[t] && det[t].hundUeb) tags.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
     if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
@@ -682,9 +683,9 @@ function render() {
     const isToday = today.getFullYear() === cur.y && today.getMonth() + 1 === cur.m && today.getDate() === t;
     const fe = ferienTag(cur.y, cur.m, t), feT = fe ? (fe.erster ? "ab hier " + fe.name : fe.letzter ? fe.name + " bis hier" : fe.name) : "";
     const abK = art === "Urlaub" || art === "Sonderurlaub" ? " ab ab-u" : art === "DA" ? " ab ab-da" : art === "F" || art === "Freizeitausgleich" ? " ab ab-f" : "";
-    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${abK}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
+    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${abK}${ptT.length ? " hpt" : ""}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
       <div class="d"><b>${t}</b><span>${esc(out[p + "tag"])}</span></div>
-      <div class="m"><div class="${cls}">${esc(main)}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}${spT.length ? `<div class="s sps">${spT.join("")}</div>` : ""}</div>
+      <div class="m"><div class="${cls}">${esc(main)}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}${ptT.length ? `<div class="s pts">${ptT.join("")}</div>` : ""}${spT.length ? `<div class="s sps">${spT.join("")}</div>` : ""}</div>
       <div class="r">${out[p + "netto"] ? `<b>${out[p + "netto"]}</b>` : ""}${sal ? `<span class="${sal[0] === "+" ? "pos" : "neg"}">${sal.replace("-", "−")}</span>` : ""}</div>
     </button>`;
   }
@@ -779,7 +780,7 @@ function touch() { const md = monthData(cur.y, cur.m, true); md.t = Date.now(); 
 function setField(f, v) {
   const d = dayRec(true); d[f] = v;
   // nichts mehr eingetragen (z. B. Art wieder „leer“) = Tag ganz entfernen, er steht dann wieder als „frei“/Soll in der Liste
-  if (!INPUTS.some(k => d[k] !== undefined && String(d[k]).trim() !== "" && !(k === "pause" && String(d[k]) === "0"))) delete monthData(cur.y, cur.m, true).days[openDay];
+  if (!behalten(d)) delete monthData(cur.y, cur.m, true).days[openDay];
   touch(); fillDay(true);
 }
 function chipRow(el, list, val, f) {
@@ -793,6 +794,8 @@ function chipRow(el, list, val, f) {
 // Urlaub / DA fortschreiben: nur dieser Tag oder N Arbeitstage ab hier (Sa, So, Feiertage und dienstfreie Tage werden übersprungen)
 const SERIE_ARTEN = ["Urlaub", "DA"];
 let serArt = "", serStart = null;
+// 1.63: private Termine (rec.pt) halten einen Tag fest, zählen aber nicht als Arbeitszeit-Eintrag
+const behalten = d => hatEintrag(d) || !!(d && Array.isArray(d.pt) && d.pt.length);
 const hatEintrag = d => !!d && INPUTS.some(k => d[k] !== undefined && String(d[k]).trim() !== "" && !(k === "pause" && String(d[k]) === "0"));
 const kurzDat = d => WT[d.getDay()] + " " + pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + ".";
 function seriePlan(n, over) {
@@ -869,6 +872,7 @@ function fillDay(keepInputs) {
     const hv = num(d.hu); if (hundAn() || hv > 0) $("dArt").insertAdjacentHTML("beforeend", `<button class="ch${hv > 0 ? " on" : ""}" data-v="__hu">Hundeübung${hv > 0 ? " " + nf(hv) + " Std." : " …"}</button>`); }
   chipRow($("dPause"), [["0", "keine"], ["30", "30 Min."], ["45", "45 Min."]], String(d.pause || "0"), "pause");
   chipRow($("dTermin"), TERMINE, d.termin || "", "termin");
+  ptFuellen(d);
   if (!keepInputs) {
     ["b1", "e1", "b2", "e2"].forEach(f => $(f).value = d[f] || "");
     $("plus").value = d.plus || ""; $("bem").value = d.bem || "";
@@ -909,6 +913,36 @@ function fillDay(keepInputs) {
   $("dGo").textContent = t < tage ? "Nächster Tag ›" : "Fertig";
   $("dNext").disabled = t >= tage;
 }
+// ---------- Private Termine je Tag (nur Kalender/Liste, nie Arbeitszeit-PDFs)
+const PT_ARTEN = ["Arzt", "Familie", "Behörde", "Freizeit", "Sonstiges"], PT_ICON = {Arzt: "🩺", Familie: "👪", "Behörde": "🏛", Freizeit: "🎉", Sonstiges: "📌"};
+let ptArt = "Arzt";
+const ptText = x => [x.uz ? x.uz + (x.bis ? "–" + x.bis : "") : "", x.x || x.k].filter(Boolean).join(" ");
+// Erinnerung: private Termine heute und in den nächsten 7 Tagen (Startseite)
+function ptHinweis() {
+  const el = $("ptHint"); if (!el) return;
+  const h0 = new Date(); h0.setHours(0, 0, 0, 0); const L = [];
+  for (let i = 0; i <= 7; i++) { const d = new Date(h0); d.setDate(d.getDate() + i); const r = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()];
+    if (r && Array.isArray(r.pt)) r.pt.forEach(x => L.push({d, i, x})); }
+  if (!L.length) { el.hidden = true; return; }
+  const wann = (d, i) => i === 0 ? "Heute" : i === 1 ? "Morgen" : kurzDat(d);
+  $("ptHL").innerHTML = L.slice(0, 5).map(({d, i, x}) => `<button class="zrow" data-ptgo="${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}"><span><b>${wann(d, i)}</b> ${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}</span><b class="chev">›</b></button>`).join("") + (L.length > 5 ? `<p class="note" style="margin:4px 0 0">und ${L.length - 5} weitere</p>` : "");
+  el.hidden = false;
+}
+$("ptHL").addEventListener("click", e => { const b = e.target.closest("[data-ptgo]"); if (!b) return; const [y, m, t] = b.dataset.ptgo.split("-").map(Number); cur.y = y; cur.m = m; render(); openDayFn(t); });
+function ptFuellen(d) {
+  const L = Array.isArray(d.pt) ? d.pt : [];
+  $("ptL").innerHTML = L.length ? L.map((x, i) => `<div class="zrow ptz"><span>${PT_ICON[x.k] || "📌"} <b>${esc(ptText(x))}</b>${x.x && x.k !== "Sonstiges" ? ` <small>${esc(x.k)}</small>` : ""}</span><button class="btn ghost small" data-ptdel="${i}" aria-label="Termin löschen">✕</button></div>`).join("") : `<p class="note" style="margin:0 0 6px">Noch kein privater Termin an diesem Tag.</p>`;
+  $("ptArt").innerHTML = PT_ARTEN.map(a => `<button class="ch${a === ptArt ? " on" : ""}" data-pta="${a}">${PT_ICON[a]} ${a}</button>`).join("");
+}
+$("ptArt").addEventListener("click", e => { const b = e.target.closest("[data-pta]"); if (!b) return; ptArt = b.dataset.pta; ptFuellen(dayRec(false)); });
+$("ptAdd").onclick = () => {
+  const x = $("ptX").value.trim(), uz = $("ptUz").value, bis = $("ptBis").value;
+  if (!x && ptArt === "Sonstiges") { toast("Bitte kurz eintragen, was es ist."); $("ptX").focus(); return; }
+  const d = dayRec(true); d.pt = (Array.isArray(d.pt) ? d.pt : []).concat([{k: ptArt, x, uz, bis: uz ? bis : ""}]).sort((a, b) => (a.uz || "99") < (b.uz || "99") ? -1 : 1);
+  $("ptX").value = ""; $("ptUz").value = ""; $("ptBis").value = ""; touch(); fillDay(true); render(); toast("Privater Termin eingetragen.");
+};
+$("ptL").addEventListener("click", e => { const b = e.target.closest("[data-ptdel]"); if (!b) return; const md = monthData(cur.y, cur.m, true), d = md.days[openDay]; if (!d || !d.pt) return;
+  d.pt.splice(+b.dataset.ptdel, 1); if (!d.pt.length) delete d.pt; if (!behalten(d)) delete md.days[openDay]; touch(); fillDay(true); render(); });
 // ---------- Gespeicherte Dienstzeiten (state.settings._zeiten, auch in der Sicherung)
 function zeitenListe() {
   let z = state.settings._zeiten;
@@ -1014,7 +1048,7 @@ $("dCopy").onclick = () => {
   if (!src) { toast("Am Vortag ist nichts eingetragen."); return; }
   const d = dayRec(true); ["art", "b1", "e1", "b2", "e2", "pause"].forEach(f => d[f] = src[f] || ""); touch(); fillDay(); toast("Vom Vortag übernommen.");
 };
-$("dClear").onclick = () => { const md = monthData(cur.y, cur.m, true); delete md.days[openDay]; touch(); fillDay(); toast("Tag geleert."); };
+$("dClear").onclick = () => { const md = monthData(cur.y, cur.m, true), pt = (md.days[openDay] || {}).pt; delete md.days[openDay]; if (pt && pt.length) md.days[openDay] = {pt}; touch(); fillDay(); toast("Tag geleert."); };
 $("list").addEventListener("click", e => { if (Date.now() - lpAt < 900) return; const b = e.target.closest(".day"); if (b) openDayFn(+b.dataset.t); });
 // langer Druck auf einen Tag = zuletzt benutzte Vorlage eintragen; waagerecht wischen = Monat wechseln
 let lpAt = 0, lpT = null, tx = 0, ty = 0, tt0 = 0;
@@ -1297,7 +1331,7 @@ function hzWire() {
   document.querySelectorAll("[data-hzdel]").forEach(b => b.onclick = () => {
     const [y, m, t, f] = b.dataset.hzdel.split("|"), Y = +y, M = +m, T = +t;
     confirmDlg("Eintrag vom " + pad2(T) + "." + pad2(M) + "." + Y + " löschen?", "Löschen", () => {
-      const md = monthData(Y, M, true), d = md.days[T]; if (d) { delete d[f]; if (!INPUTS.some(k => d[k] !== undefined && String(d[k]).trim() !== "" && !(k === "pause" && String(d[k]) === "0"))) delete md.days[T]; }
+      const md = monthData(Y, M, true), d = md.days[T]; if (d) { delete d[f]; if (!behalten(d)) delete md.days[T]; }
       md.t = Date.now(); persist("m-" + mkey(Y, M)); fillSettings(); render();
     });
   });
@@ -1756,7 +1790,7 @@ function fillPlan() {
 }
 function planTagTipp(iso) {
   const [y, m, t] = iso.split("-").map(Number), d = new Date(y, m - 1, t), set = calcMonth(y, m).S.set, md = monthData(y, m, true), rec = md.days[t];
-  if (rec && (rec.art === "Urlaub" || (rec.art === "DA" && !(rec.b1 || rec.b2)))) { const war = rec.art; delete rec.art; if (!hatEintrag(rec)) delete md.days[t]; toast(kurzDat(d) + (war === "DA" ? " kein DA mehr." : " kein Urlaub mehr.")); }
+  if (rec && (rec.art === "Urlaub" || (rec.art === "DA" && !(rec.b1 || rec.b2)))) { const war = rec.art; delete rec.art; if (!behalten(rec)) delete md.days[t]; toast(kurzDat(d) + (war === "DA" ? " kein DA mehr." : " kein Urlaub mehr.")); }
   else if (frei(d, set)) { toast(kurzDat(d) + " ist sowieso frei."); return; }
   else if (hatEintrag(rec)) { toast(kurzDat(d) + ": hier steht schon etwas (z. B. Dienst). Bitte im Monat ändern."); return; }
   else if (plBr() && planLuecke(d, set).bruecke) {
@@ -1834,7 +1868,7 @@ function planEintragen(r) {
 function planAustragen(r) {
   const keys = new Set(); let n = 0;
   r.urlaub.forEach(d => { const y = d.getFullYear(), m = d.getMonth() + 1, md = monthData(y, m, true), rec = md.days[d.getDate()];
-    if (!rec || rec.art !== "Urlaub") return; delete rec.art; if (!hatEintrag(rec)) delete md.days[d.getDate()]; md.t = Date.now(); keys.add(mkey(y, m)); n++; });
+    if (!rec || rec.art !== "Urlaub") return; delete rec.art; if (!behalten(rec)) delete md.days[d.getDate()]; md.t = Date.now(); keys.add(mkey(y, m)); n++; });
   keys.forEach(k => persist("m-" + k));
   return n;
 }
@@ -1877,7 +1911,7 @@ function planTap() {
 }
 
 // ---------- Kalenderdatei (.ics) für den iPhone-Kalender – Dienste mit Uhrzeiten, Abwesenheiten, Termine
-const CAL_OPT = [["d", "Dienste", "mit Uhrzeit"], ["u", "Urlaub", "auch Sonderurlaub"], ["da", "DA", ""], ["f", "F-Tage", "auch Freizeitausgl."], ["k", "Krank", ""], ["t", "Termine", "Sport, Schießen …"]];
+const CAL_OPT = [["d", "Dienste", "mit Uhrzeit"], ["u", "Urlaub", "auch Sonderurlaub"], ["da", "DA", ""], ["f", "F-Tage", "auch Freizeitausgl."], ["k", "Krank", ""], ["t", "Termine", "Sport, Schießen …"], ["p", "Private Termine", "Arzt, Familie …"]];
 function calOpt() { const o = state.settings._calopt; const r = {}; CAL_OPT.forEach(([k]) => r[k] = !(o && o[k] === false)); return r; }
 const artGruppe = a => a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : a === "DA" ? "da" : a === "F" || a === "Freizeitausgleich" ? "f" : "";
 function icsText(von, bis, opt) { // von/bis: {y, m}
@@ -1913,6 +1947,9 @@ function icsText(von, bis, opt) { // von/bis: {y, m}
       const artOhne = opt.d && art && art !== "Dienst" && !abw && !(rec.b1 && rec.e1) && !(rec.b2 && rec.e2);
       if (!dienste.length && !abw && (tm || artOhne)) { const e = new Date(d); e.setDate(e.getDate() + 1);
         ev("t-" + dt(d), d, e, true, [artOhne ? artName(art) : "", tm || ""].filter(Boolean).join(" · "), rec.bem ? String(rec.bem) : ""); n++; }
+      if (opt.p && Array.isArray(rec.pt)) rec.pt.forEach((x, i) => { const b = hm(d, x.uz), sum = (x.x || x.k) + (x.x && x.k !== "Sonstiges" ? " (" + x.k + ")" : "");
+        if (b) { let e = hm(d, x.bis); if (!e || e <= b) { e = new Date(b); e.setHours(e.getHours() + 1); } ev("p-" + dt(d) + "-" + (i + 1), b, e, false, sum, ""); }
+        else { const e = new Date(d); e.setDate(e.getDate() + 1); ev("p-" + dt(d) + "-" + (i + 1), d, e, true, sum, ""); } n++; });
     }
   }
   zu(); L.push("END:VCALENDAR");
@@ -2599,7 +2636,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z5"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z6"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2870,7 +2907,7 @@ $("list").addEventListener("click", e => {
 document.addEventListener("click", e => { const b = e.target.closest("[data-ib]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const box = b.closest(".set, .ibx, .msub, .sec"); if (box) box.classList.toggle("io"); }, true);
 // Ansicht anpassen (👁 in der Monatsleiste): Bereiche je Gerät ein-/ausblenden
 const ANS_KEY = "arbeitszeit.ansicht.v1";
-const ANS = [["heute", "Heute & nächster Dienst", "Karte ganz oben"], ["ueber", "Überstunden gesamt", "große Zahl mit Monat und Übertrag"], ["mini", "Soll · Ist · Saldo", ""], ["ampel", "Ampel", "Dienstpaare, Resturlaub, F-Tage, Zulagen"], ["url", "Nächster Urlaub", "mit Liste der Urlaube"], ["hinw", "Hinweise & Termine", ""], ["plan", "Urlaubsplaner-Zeile", "nur wenn freigeschaltet"], ["sport", "Sport im Kalender", "Klappzeile am Tag"], ["weTog", "„Wochenenden zuklappen“-Knopf", ""]];
+const ANS = [["heute", "Heute & nächster Dienst", "Karte ganz oben"], ["ueber", "Überstunden gesamt", "große Zahl mit Monat und Übertrag"], ["mini", "Soll · Ist · Saldo", ""], ["ampel", "Ampel", "Dienstpaare, Resturlaub, F-Tage, Zulagen"], ["url", "Nächster Urlaub", "mit Liste der Urlaube"], ["pt", "Private Termine", "Erinnerung auf der Startseite"], ["hinw", "Hinweise & Termine", ""], ["plan", "Urlaubsplaner-Zeile", "nur wenn freigeschaltet"], ["sport", "Sport im Kalender", "Klappzeile am Tag"], ["weTog", "„Wochenenden zuklappen“-Knopf", ""]];
 let ansAus = (() => { try { return new Set(JSON.parse(localStorage.getItem(ANS_KEY)) || []); } catch (e) { return new Set(); } })();
 function ansAnwenden() {
   ANS.forEach(([k]) => document.body.classList.toggle("x-" + k, ansAus.has(k)));
