@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","dh"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.67";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · DH zählt beim DuZ, Art-Auswahl aufgeräumt (DaA = Dienst an Amtsstelle)";
+const APP_VERSION = "Version 1.68";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · DaA mit automatischer Pause nach § 5 AZV";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -150,6 +150,17 @@ window.rechneTag = function (d, inp0, set) {
   const dhOhne = (inp0.art || "") === "DH" && setting("set_dhzul") === "Nein";
   const inp = dhOhne ? Object.assign({}, inp0, {b1: "", e1: "", b2: "", e2: ""}) : ohneZeiten(inp0);
   const r = tagMitExtras(d, inp, set);
+  // 1.68: DaA (Dienst an Amtsstelle, Code „B“) – gesetzliche Ruhepause § 5 Abs. 1 AZV automatisch: nach 6 Std. 30 Min., nach mehr als 9 Std. 45 Min.
+  // (gekappt: es wird nie mehr abgezogen als über 6 bzw. 9 Std. hinaus gearbeitet wurde). Eine größere eingetragene Pause gilt. Außendienst unverändert.
+  if ((inp0.art || "") === "B" && setting("set_daapause") !== "Nein" && r.hatZeit) {
+    const o = curOV && curOV[d.getDate()];
+    if (!(o && (o.n !== null || o.i !== null))) {
+      let br = 0; [[inp.b1, inp.e1], [inp.b2, inp.e2]].forEach(([b, e]) => { const x = zeit(b), y = zeit(e); if (!isNaN(x) && !isNaN(y)) br += (y <= x ? y + 24 : y) - x; });
+      const auto = Math.min(0.5, Math.max(0, br - 6)) + Math.min(0.25, Math.max(0, br - 9.5)); // Arbeitszeit ohne Pause > 6 bzw. > 9 Std.
+      let pz = num(inp.pause); pz = isNaN(pz) ? 0 : pz / 60;
+      if (auto > pz + 1e-9) { const diff = auto - pz; r.netto -= diff; r.ist -= diff; r.saldo = r.ist - r.soll; r.pause = auto; r.pauseAuto = auto; }
+    }
+  }
   if (isKrPlan(inp0)) {
     const t = d.getDate();
     if (krPlanArt() === "Regelzeit") { let p = num(inp0.plus); if (isNaN(p)) p = 0; r.ist = set.regel + p; const o = curOV && curOV[t]; if (o && o.i !== null) r.ist = o.i; }
@@ -924,7 +935,7 @@ function fillDay(keepInputs) {
   if (ov && ov.fest && ov.festAus) { ov.n = null; ov.fest = false; if (ov.i === null) ov = null; }
   $("dRes").innerHTML = [["Netto", mk(out[p + "netto"] || "–", ov && ov.n !== null)], ["Soll", out[p + "soll"] || "0"], ["Ist", mk(out[p + "ist"] || "0", ov && (ov.i !== null || ov.n !== null))],
     ["Saldo", `<span class="${sal[0] === "+" ? "pos" : sal[0] === "-" ? "neg" : ""}">${esc(sal.replace("-", "−"))}</span>`],
-    ["Nacht 20–6", out[p + "nacht"] || "–"], ["DuZ €", out[p + "duz"] || "–"], ["Tagegeld €", out[p + "tg"] || "–"], ["Pause", (d.pause && d.pause !== "0") ? d.pause + " Min." : "–"]]
+    ["Nacht 20–6", out[p + "nacht"] || "–"], ["DuZ €", out[p + "duz"] || "–"], ["Tagegeld €", out[p + "tg"] || "–"], ["Pause", calcMonth(cur.y, cur.m).det[t] && calcMonth(cur.y, cur.m).det[t].pauseAuto ? Math.round(calcMonth(cur.y, cur.m).det[t].pauseAuto * 60) + " Min. (auto)" : (d.pause && d.pause !== "0") ? d.pause + " Min." : "–"]]
     .map(([l, v]) => `<div><span class="lbl">${l}</span><b>${v.startsWith("<") ? v : esc(v)}</b></div>`).join("");
   $("dPrev").disabled = t <= 1;
   const tage = new Date(cur.y, cur.m, 0).getDate();
@@ -1253,13 +1264,13 @@ const GROUPS = [
     ["set_stfb", "Steuerfreibetrag im Monat (€)", "Bezügemitteilung „Monatsfreibetrag“ · meist 0"],
     ["set_kist", "Kirchensteuer", "", ["Ja", "Nein"]], ["set_kistland", "Kirchensteuer-Satz Land (%)", "Rheinland-Pfalz 9 · Bayern/BW 8"],
     ["set_lst", "Nur Rechenart Prozent: Grenzsteuersatz (%)", "z. B. 30"], ["set_kistsatz", "Nur Rechenart Prozent: KiSt (% der Lohnsteuer)", "z. B. 8,2"], ["set_soli", "Nur Rechenart Prozent: Soli (% der Lohnsteuer)", "meist 0"], ["set_dwzfrei", "Zulage wechselnde Zeiten steuerfrei", "Nein = steuerpflichtig (BFH VI R 20/16)", ["Ja", "Nein"]]]],
-  ["Pausen und Zusatzurlaub", [["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
+  ["Pausen und Zusatzurlaub", [["set_daapause", "DaA: Pause automatisch (§ 5 AZV)", "Dienst an Amtsstelle: ab mehr als 6 Std. 30 Min., ab mehr als 9 Std. 45 Min. Pause abziehen. Eine größere eingetragene Pause gilt. Außendienst (AD) ohne automatische Pause.", ["Ja", "Nein"]], ["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Zusatzurlaubstage von Hand", "zusätzlich zu Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
   ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle, Eintritt, Dienstjubiläen", ["name", "amtsbez", "set_gebjahr", "orgeinheit", "stellenz", "persnr", "#Dienstjubiläum", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage"]],
-  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht", "#Arbeitsschutz", "set_ruhe"]],
+  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_daapause", "set_pauseanr", "set_pausenacht", "#Arbeitsschutz", "set_ruhe"]],
   ["vorl", "📋", "Dienstvorlagen", "Häufige Dienste mit Namen – ein Tipp trägt alles ein", ["@vorl"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Schulferien, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_ferien", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
   ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
@@ -2655,7 +2666,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212za"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212zb"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;

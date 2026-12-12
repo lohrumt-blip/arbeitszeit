@@ -79,7 +79,7 @@ function zeilenArt(d,set){
 var DEFAULTS = {set_regel:"8,2", set_uebertrag:"0", set_nvor:"0", set_zuvor:"0", set_bl:"Rheinland-Pfalz", set_hsfrei:"Ja",
   set_sf:"6,31", set_sa:"1,49", set_saab:"13", set_nacht:"2,97", set_sonderab:"12", set_duzmin:"5",
   set_tgsatz:"14", set_tgmin:"8", set_ruest:"1", set_tgohne:"Ja", set_abzugda:"", set_abzugf:"", set_weregel:"Nein", set_warn:"40",
-  set_dwzan:"Ja", set_dwzsatz:"2,40", set_dwzmax:"108", set_dwzerh:"1", set_dwzzus:"20", set_paare:"4", set_bakt:"14", set_dhzul:"Ja", set_dhtg:"Nein", set_wzmin:"7", set_wzmax:"17",
+  set_dwzan:"Ja", set_dwzsatz:"2,40", set_dwzmax:"108", set_dwzerh:"1", set_dwzzus:"20", set_paare:"4", set_bakt:"14", set_dhzul:"Ja", set_daapause:"Ja", set_dhtg:"Nein", set_wzmin:"7", set_wzmax:"17",
   set_dwznacht:"5", set_dwzueb:"135", set_pauseanr:"Ja", set_pausenacht:"35", set_zunacht:"35", set_zumax:"70"};
 
 function rechneTag(d, inp, set){
