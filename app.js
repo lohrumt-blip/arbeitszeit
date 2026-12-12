@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.59";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Urlaube auf der Startseite mit Zeitraum und Anzahl";
+const APP_VERSION = "Version 1.60";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Startseite: Nacht, DuZ, Tagegeld als Kacheln, Urlaubszeitraum sauber";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -626,10 +626,10 @@ function render() {
     const tile = (st, ic, l, v, sub) => `<div class="amp ${st}"><span class="lbl"><i aria-hidden="true">${ic}</i>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
     $("kChips").innerHTML = `<div class="ampel">` +
       tile(pOk ? "g" : "r", pOk ? "✔" : "✕", "Dienstpaare", S.paare + " von " + S.set.paare, pOk ? "erfüllt" : "noch " + (S.set.paare - S.paare) + " fehlen") +
-      tile(vjJ > 0 ? "y" : "g", vjJ > 0 ? "!" : "✔", "Resturlaub " + cur.y, esc(tg(yrJ.rest + ((djSonder(cur.y, 12) || {}).offen || 0))), ["alle Einträge " + cur.y + " abgezogen", vjJ > 0 ? nf(vjJ) + " aus " + (cur.y - 1) + " verfallen 31.12." : yrJ.restZu ? "davon Zusatz " + nf(yrJ.restZu) : "", (() => { const s = djSonder(cur.y, 12); return s && s.offen ? "inkl. " + nf(s.offen) + " Sonderurlaub (Jubiläum)" : ""; })()].filter(Boolean).join(" · ")) +
+      tile(vjJ > 0 ? "y" : "g", vjJ > 0 ? "!" : "✔", "Resturlaub " + cur.y, esc(tg(yrJ.rest + ((djSonder(cur.y, 12) || {}).offen || 0))), ["ganzes Jahr, alles abgezogen", vjJ > 0 ? nf(vjJ) + " aus " + (cur.y - 1) + " verfallen 31.12." : yrJ.restZu ? "davon Zusatz " + nf(yrJ.restZu) : "", (() => { const s = djSonder(cur.y, 12); return s && s.offen ? "inkl. " + nf(s.offen) + " Sonderurlaub (Jubiläum)" : ""; })()].filter(Boolean).join(" · ")) +
       tile(Math.abs(fb) < 1e-9 ? "g" : "y", Math.abs(fb) < 1e-9 ? "✔" : "!", setting("set_fwe") === "Sa und So" ? "F-Tage" : "F-Tage", Math.abs(fb) < 1e-9 ? "ausgeglichen" : (fb > 0 ? nf(fb) + " offen" : nf(-fb) + " zu viel"), "WE/Feiertag " + fMonat(cur.y, cur.m).we + " : F " + fMonat(cur.y, cur.m).f) +
       tile("n", "€", "Zulagen", de(S.gesamt) + " €", "netto " + de(S.st.netto) + " €") +
-      `</div><p class="ampx">Nacht ${de(S.nacht)} Std. · DuZ ${de(S.duz)} € · Tagegeld ${de(S.tg)} € (${S.tgTage} T.)</p>`;
+      `</div><div class="ampx">${[["Nacht", de(S.nacht) + " Std."], ["DuZ", de(S.duz) + " €"], ["Tagegeld", de(S.tg) + " €", S.tgTage + (S.tgTage === 1 ? " Tag" : " Tage")]].map(([l, v, z]) => `<div><span>${l}</span><b>${v}</b>${z ? `<span>${z}</span>` : ""}</div>`).join("")}</div>`;
     const H2 = hinweise(yrA, vj);
     $("hinw").hidden = false; $("hinwN").textContent = H2.length || "✓"; $("hinwN").classList.toggle("ok", !H2.length);
     $("hinwL").innerHTML = H2.map(x => `<li>${x}</li>`).join("");
@@ -1578,7 +1578,7 @@ function urlaubKarte() {
   const jahre = [...new Set([heute.getFullYear(), heute.getFullYear() + 1, cur.y])].sort();
   const alle = jahre.flatMap(j => urlaubBloecke(j)), jetzt = alle.find(b => b.von <= heute && b.bis >= heute), naechst = alle.find(b => b.von > heute);
   const zr = b => kurzDat(b.von) + (+b.bis !== +b.von ? " – " + kurzDat(b.bis) : "");
-  const haupt = jetzt ? `☀ Du hast Urlaub: ${zr(jetzt)}` : naechst ? (() => { const t = Math.round((naechst.von - heute) / 864e5); return `☀ Nächster Urlaub in ${t} ${t === 1 ? "Tag" : "Tagen"}: ${zr(naechst)}`; })() : B.length ? "☀ Kein weiterer Urlaub geplant" : "☀ Noch kein Urlaub geplant";
+  const haupt = jetzt ? `☀ Du hast Urlaub<br><span style="white-space:nowrap">${zr(jetzt)}</span>` : naechst ? (() => { const t = Math.round((naechst.von - heute) / 864e5); return `☀ Nächster Urlaub in ${t} ${t === 1 ? "Tag" : "Tagen"}<br><span style="white-space:nowrap">${zr(naechst)}</span>`; })() : B.length ? "☀ Kein weiterer Urlaub geplant" : "☀ Noch kein Urlaub geplant";
   const offen = B.filter(b => b.bis >= heute).length;
   const unter = B.length ? `${B.length} ${B.length === 1 ? "Urlaub" : "Urlaube"} ${cur.y} geplant · ${summe} ${summe === 1 ? "Tag" : "Tage"}${offen < B.length ? " · " + (B.length - offen) + " vorbei" : ""}` : "";
   $("urlS").innerHTML = `<span style="flex:1;min-width:0">${haupt}${unter ? `<small style="display:block;font-weight:600;color:var(--mute);font-size:12px">${unter}</small>` : ""}</span>`;
@@ -2531,7 +2531,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z2"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z3"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
