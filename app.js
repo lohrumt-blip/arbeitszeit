@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.36";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Zeitstrahl im Urlaubsplaner";
+const APP_VERSION = "Version 1.37";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Monat in den Handy-Kalender";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1427,7 +1427,12 @@ function planTap() {
 }
 
 // ---------- Kalenderdatei (.ics) für den iPhone-Kalender – Dienste mit Uhrzeiten, Abwesenheiten, Termine
-function icsText(von, bis) { // von/bis: {y, m}
+const CAL_OPT = [["d", "Dienste mit Uhrzeit", "auch AD, Büro, Mobiles Arbeiten"], ["u", "Urlaub", "auch Sonderurlaub"], ["da", "DA", ""], ["f", "F-Tage", "auch Freizeitausgleich"], ["k", "Krank", ""], ["t", "Termine", "Sport, Schießen usw."]];
+function calOpt() { const o = state.settings._calopt; const r = {}; CAL_OPT.forEach(([k]) => r[k] = !(o && o[k] === false)); return r; }
+const artGruppe = a => a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : a === "DA" ? "da" : a === "F" || a === "Freizeitausgleich" ? "f" : "";
+function icsText(von, bis, opt) { // von/bis: {y, m}
+  opt = opt || calOpt();
+  const seq = Math.max(0, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 60000)); // steigt mit jeder Übernahme → Kalender ersetzt alte Fassung
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Arbeitszeit-App//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Dienst"];
   const z = s => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const dt = d => d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()), dtt = d => dt(d) + "T" + pad2(d.getHours()) + pad2(d.getMinutes()) + "00";
@@ -1435,35 +1440,53 @@ function icsText(von, bis) { // von/bis: {y, m}
   const fold = s => { const o = []; while (s.length > 74) { o.push(s.slice(0, 74)); s = " " + s.slice(74); } o.push(s); return o; };
   const ev = (uid, start, ende, ganz, sum, desc) => { L.push("BEGIN:VEVENT", "UID:" + uid + "@arbeitszeit-app", "DTSTAMP:" + stamp,
     ganz ? "DTSTART;VALUE=DATE:" + dt(start) : "DTSTART:" + dtt(start), ganz ? "DTEND;VALUE=DATE:" + dt(ende) : "DTEND:" + dtt(ende));
-    fold("SUMMARY:" + z(sum)).forEach(x => L.push(x)); if (desc) fold("DESCRIPTION:" + z(desc)).forEach(x => L.push(x)); L.push("TRANSP:" + (ganz ? "TRANSPARENT" : "OPAQUE"), "END:VEVENT"); };
+    fold("SUMMARY:" + z(sum)).forEach(x => L.push(x)); if (desc) fold("DESCRIPTION:" + z(desc)).forEach(x => L.push(x)); L.push("SEQUENCE:" + seq, "TRANSP:" + (ganz ? "TRANSPARENT" : "OPAQUE"), "END:VEVENT"); };
   const hm = (d, s) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || "")); if (!m) return null; return new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2]); };
   let offen = null, n = 0; // zusammenhängende ganztägige Abwesenheiten zu einem Termin
   const zu = () => { if (offen) { const e = new Date(offen.bis); e.setDate(e.getDate() + 1); ev("abw-" + dt(offen.von) + "-" + offen.k.replace(/\W/g, ""), offen.von, e, true, offen.sum, ""); offen = null; n++; } };
   for (let y = von.y, m = von.m; y < bis.y || (y === bis.y && m <= bis.m); m === 12 ? (m = 1, y++) : m++) {
     const md = monthData(y, m), tage = new Date(y, m, 0).getDate();
     for (let t = 1; t <= tage; t++) {
-      const d = new Date(y, m - 1, t), rec = (md.days || {})[t] || {}, art = rec.art || "", abw = ABW_ARTEN.includes(art);
+      const d = new Date(y, m - 1, t), rec = (md.days || {})[t] || {}, art = rec.art || "", abw = ABW_ARTEN.includes(art), abwMit = abw && !!opt[artGruppe(art)];
       if (art === "frei") { zu(); continue; }
-      const dienste = abw ? [] : [[rec.b1, rec.e1], [rec.b2, rec.e2]].map(([b, e]) => [hm(d, b), hm(d, e)]).filter(([b, e]) => b && e);
-      if (abw) {
+      const dienste = abw || !opt.d ? [] : [[rec.b1, rec.e1], [rec.b2, rec.e2]].map(([b, e]) => [hm(d, b), hm(d, e)]).filter(([b, e]) => b && e);
+      if (abwMit) {
         const sum = art === "F" ? "F-Tag" : art === "DA" ? "DA (Dienstausgleich)" : artName(art);
         if (offen && offen.k === art && Math.round((d - offen.bis) / 864e5) === 1) offen.bis = d; else { zu(); offen = {k: art, sum, von: d, bis: d}; }
       } else zu();
-      const desc = [rec.termin ? "Termin: " + rec.termin : "", rec.bem ? String(rec.bem) : ""].filter(Boolean).join("\n");
+      const tm = opt.t ? rec.termin : "";
+      const desc = [tm ? "Termin: " + rec.termin : "", rec.bem ? String(rec.bem) : ""].filter(Boolean).join("\n");
       dienste.forEach(([b, e], i) => { if (e <= b) e.setDate(e.getDate() + 1);
         const was = art && art !== "Dienst" ? artName(art) : "Dienst";
-        ev("d-" + dt(d) + "-" + (i + 1), b, e, false, was + (rec.termin ? " · " + rec.termin : ""), desc); n++; });
-      if (!dienste.length && !abw && (rec.termin || (art && art !== "Dienst"))) { const e = new Date(d); e.setDate(e.getDate() + 1);
-        ev("t-" + dt(d), d, e, true, [art && art !== "Dienst" ? artName(art) : "", rec.termin || ""].filter(Boolean).join(" · "), rec.bem ? String(rec.bem) : ""); n++; }
+        ev("d-" + dt(d) + "-" + (i + 1), b, e, false, was + (tm ? " · " + tm : ""), desc); n++; });
+      const artOhne = opt.d && art && art !== "Dienst" && !abw && !(rec.b1 && rec.e1) && !(rec.b2 && rec.e2);
+      if (!dienste.length && !abw && (tm || artOhne)) { const e = new Date(d); e.setDate(e.getDate() + 1);
+        ev("t-" + dt(d), d, e, true, [artOhne ? artName(art) : "", tm || ""].filter(Boolean).join(" · "), rec.bem ? String(rec.bem) : ""); n++; }
     }
   }
   zu(); L.push("END:VCALENDAR");
   return {text: L.join("\r\n") + "\r\n", n};
 }
-function makeIcs(y, m) {
-  const r = m ? icsText({y, m}, {y, m}) : icsText({y, m: 1}, {y, m: 12});
+function makeIcs(y, m, opt) {
+  const r = m ? icsText({y, m}, {y, m}, opt) : icsText({y, m: 1}, {y, m: 12}, opt);
   return {blob: new Blob([r.text], {type: "text/calendar"}), name: "Dienstkalender " + (m ? MONATE_ANZ[m - 1] + " " : "") + y + ".ics", n: r.n};
 }
+
+// Kalender-Fenster: aktuellen Monat in den Gerätekalender übernehmen
+function calOpen() {
+  const o = calOpt();
+  $("calT").innerHTML = `<b>${MONATE_ANZ[cur.m - 1]} ${cur.y}</b> in den Kalender übernehmen`;
+  $("calL").innerHTML = CAL_OPT.map(([k, l, i]) => `<label class="calo"><input type="checkbox" data-co="${k}"${o[k] ? " checked" : ""}><span>${esc(l)}${i ? `<small>${esc(i)}</small>` : ""}</span></label>`).join("");
+  $("calDlg").classList.add("open");
+}
+$("calL").addEventListener("change", e => { const c = e.target.closest("[data-co]"); if (!c) return; const o = Object.assign({}, state.settings._calopt || {}); o[c.dataset.co] = c.checked; state.settings._calopt = o; state.settingsT = Date.now(); persist("settings"); });
+$("calNo").onclick = () => $("calDlg").classList.remove("open");
+$("calGo").onclick = () => {
+  const o = calOpt(); if (!CAL_OPT.some(([k]) => o[k])) { toast("Bitte mindestens einen Haken setzen."); return; }
+  const r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
+  $("calDlg").classList.remove("open"); deliver(r.blob, r.name, "Dienstkalender " + MONATE_ANZ[cur.m - 1] + " " + cur.y);
+};
+$("calBtn").onclick = calOpen; $("calBtn2").onclick = calOpen;
 
 // PDF-Knopf: alle PDFs an einer Stelle (Monat wählbar)
 let pY = cur.y, pM = cur.m;
@@ -1483,7 +1506,7 @@ function fillPdf() {
     `<div class="phd">iPhone-Kalender</div>` +
     it("icsm", "📅", "Kalenderdatei " + MONATE_ANZ[m - 1] + " " + y, "Dienste mit Uhrzeit, Urlaub, Krank, DA, F, Termine", "light-dark(#c0392b,#ff7b6b)") +
     it("icsj", "📅", "Kalenderdatei Jahr " + y, "alle Einträge des Jahres auf einmal", "light-dark(#c0392b,#ff7b6b)") +
-    `<p class="note" style="margin:2px 2px 0">So kommt es in den Kalender: im Teilen-Menü „In Dateien sichern“, dann in der Dateien-App antippen und „Alle hinzufügen“ wählen (dabei z. B. einen eigenen Kalender „Dienst“ aussuchen). Oder per Mail an dich selbst schicken und dort antippen. Nochmal importieren legt die Termine doppelt an, also möglichst nur neue Monate importieren.</p>`;
+    `<p class="note" style="margin:2px 2px 0">So kommt es in den Kalender: im Teilen-Menü „Kalender“ wählen, oder „In Dateien sichern“, dann in der Dateien-App antippen und „Alle hinzufügen“ wählen (dabei z. B. einen eigenen Kalender „Dienst“ aussuchen). Oder per Mail an dich selbst schicken und dort antippen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage. Was drin ist, stellst du über das 📅-Symbol unten ein.</p>`;
 }
 $("pBody").addEventListener("click", e => {
   const b = e.target.closest("[data-pdf]"); if (!b) return;
@@ -2087,7 +2110,7 @@ function makeZuPdf(y) {
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+window.__az = {calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;

@@ -181,6 +181,8 @@ button{cursor:pointer}
 .dlg p{margin:0 0 14px}
 .dlg .row{display:flex;gap:10px;justify-content:flex-end}
 .sync{font-size:13px;color:var(--mute);text-align:center;margin:12px 0 0}
+.bar .row{gap:6px}.bar .btn{padding:0 6px}.bar #calBtn{flex:0 0 46px;padding:0}.bar #setBtn{flex:0 0 46px}
+.calo{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}.calo input{width:22px;height:22px;margin:1px 0 0;flex:none}.calo small{display:block;font-size:13px;color:var(--mute)}
 #plF button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700}#plF button.on{background:var(--navy);color:#fff}
 .plc{border-left:5px solid var(--line)}.plc.gut{border-left-color:var(--ok)}.plc.on{border-left-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .tl{display:flex;gap:3px;margin:8px 0;padding-bottom:4px}
@@ -218,11 +220,13 @@ button{cursor:pointer}
   <button class="ueb" id="planCard" hidden aria-label="Urlaubsplaner öffnen"><h3>🌴 Urlaubsplaner<span>öffnen ›</span></h3><div class="foot" style="margin-top:0;padding-top:0;border-top:0">Brückentage, Vorschläge merken, Urlaub eintragen</div></button>
   <p class="hint">Tag antippen, um Dienst, Zeiten und Pause einzutragen. Leere Werktage zählen als Soll erfüllt.</p>
   <div class="list" id="list"></div>
+  <button class="btn" id="calBtn2" style="width:100%;margin-top:12px">📅 Monat in den Kalender übernehmen</button>
   <p class="sync" id="sync"></p>
 </main>
 
 <nav class="bar"><div class="row">
   <button class="btn" id="setBtn" aria-label="Einstellungen">⚙︎</button>
+  <button class="btn" id="calBtn" aria-label="Monat in den Kalender übernehmen">📅</button>
   <button class="btn" id="kontBtn">Konten</button>
   <button class="btn" id="yearBtn">Jahr</button>
   <button class="btn" id="zulBtn">Zulagen</button>
@@ -391,11 +395,18 @@ button{cursor:pointer}
   <div class="row" style="margin-top:14px"><button class="btn small" id="stDel">Entfernen</button><button class="btn small" id="stNo">Abbrechen</button><button class="btn pri small" id="stGo">Übernehmen</button></div>
 </div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
+<div class="dlg" id="calDlg"><div class="box" style="max-height:90vh;overflow:auto">
+  <p id="calT" style="font-size:17px;margin-bottom:8px"></p>
+  <p class="note" style="margin:0 0 6px">Was soll in den Kalender?</p>
+  <div id="calL"></div>
+  <p class="note" style="margin:10px 0 14px">Danach öffnet sich das Teilen-Menü: auf dem iPhone „Kalender“ wählen (falls nicht da: „In Dateien sichern“ und die Datei dort antippen), auf Android deine Kalender-App. Übernimmst du den Monat nach Änderungen nochmal, ersetzt der Kalender die Einträge der gleichen Tage, statt sie doppelt anzulegen. Gelöschte Einträge musst du im Kalender selbst löschen.</p>
+  <div class="row"><button class="btn small" id="calNo">Abbrechen</button><button class="btn pri small" id="calGo">Übernehmen</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212d"></script>
-<script src="jspdf.umd.min.js?v=20261212d"></script>
-<script src="app.js?v=20261212d"></script>
+<script src="calc.js?v=20261212e"></script>
+<script src="jspdf.umd.min.js?v=20261212e"></script>
+<script src="app.js?v=20261212e"></script>
 </body>
 </html>
