@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.61";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kacheln Dienstpaare, Resturlaub, F-Tage antippen";
+const APP_VERSION = "Version 1.62";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Erinnerung an die Sicherung";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -641,7 +641,7 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
-  heuteKarte(); urlaubKarte();
+  heuteKarte(); urlaubKarte(); bakHinweis();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
@@ -1229,6 +1229,8 @@ function fillSettings() {
   };
   const sich = `<p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
+    <div class="set"><div class="lt">Erinnerung an die Sicherung<small>Hinweis auf der Startseite, wenn die letzte Sicherung so lange her ist</small></div><select data-s="set_bakt">${[["7", "nach 7 Tagen"], ["14", "nach 14 Tagen"], ["30", "nach 30 Tagen"], ["Aus", "Aus"]].map(([v, l]) => `<option value="${v}"${setting("set_bakt") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+    <p class="note" style="margin:0 0 6px">${bakZuletzt() ? "Letzte Sicherung auf diesem Gerät: " + bakZuletzt().toLocaleDateString("de-DE") : "Auf diesem Gerät noch keine Sicherung gespeichert."}</p>
     <button class="btn ghost" id="setReset" style="width:100%;margin-top:6px">Alle Sätze auf Standard zurücksetzen</button>
     <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p>`;
   const einfach = setting("set_einfach") === "Ja", stGesetzt = ["set_stbrutto", "set_pkv", "set_stkl", "set_kfb", "set_faktor", "set_lstref", "set_stfb"].some(k => state.settings[k]);
@@ -1387,7 +1389,25 @@ $("jBody").addEventListener("change", e => {
   const i = e.target.closest("[data-y]"); if (!i) return;
   const o = state.years[jY] = state.years[jY] || {}; o[i.dataset.y] = i.value.trim(); o.t = Date.now(); persist("y-" + jY); fillYear(); render();
 });
+// 1.62: Erinnerung an die Sicherung (Zeitpunkt nur auf diesem Gerät, Abstand ⚙︎ set_bakt, Standard 14 Tage)
+const BAK_KEY = "arbeitszeit.sicherung.v1";
+function bakLesen() { try { return JSON.parse(localStorage.getItem(BAK_KEY)) || {}; } catch (e) { return {}; } }
+function bakSchreiben(o) { try { localStorage.setItem(BAK_KEY, JSON.stringify(Object.assign(bakLesen(), o))); } catch (e) {} }
+function bakZuletzt() { const t = bakLesen().last; return t ? new Date(t) : null; }
+function bakHinweis() {
+  const el = $("bakHint"); if (!el) return;
+  const tage = num(setting("set_bakt")), B = bakLesen(), jetzt = Date.now();
+  if (!(tage > 0) || !Object.keys(state.months || {}).length) { el.hidden = true; return; }
+  if (!B.last && !B.start) { bakSchreiben({start: jetzt}); el.hidden = true; return; }
+  const seit = B.last || B.start, alt = Math.floor((jetzt - seit) / 864e5);
+  if (alt < tage || (B.spaeter && jetzt < B.spaeter)) { el.hidden = true; return; }
+  $("bakT").textContent = B.last ? "Letzte Sicherung vor " + alt + " Tagen" : "Noch keine Sicherung gespeichert";
+  el.hidden = false;
+}
+$("bakGo").onclick = () => saveBackup();
+$("bakLater").onclick = () => { bakSchreiben({spaeter: Date.now() + 3 * 864e5}); bakHinweis(); toast("Ich erinnere dich in 3 Tagen wieder."); };
 function saveBackup() {
+  bakSchreiben({last: Date.now(), spaeter: 0}); setTimeout(bakHinweis, 0);
   const json = JSON.stringify({app: "arbeitszeit", version: 1, saved: new Date().toISOString(), settings: state.settings, months: state.months, years: state.years}, null, 1);
   const n = new Date();
   deliver(new Blob([json], {type: "application/json"}), "Arbeitszeit-Sicherung " + n.getFullYear() + "-" + pad2(n.getMonth() + 1) + "-" + pad2(n.getDate()) + ".json", "Arbeitszeit-Sicherung");
@@ -2579,7 +2599,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z4"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z5"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
