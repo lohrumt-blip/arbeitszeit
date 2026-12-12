@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.40";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · schlanker: Heute, Wischen, Einfache Ansicht";
+const APP_VERSION = "Version 1.42";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kalenderdatei-Teilen repariert";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -830,6 +830,7 @@ function fillDay(keepInputs) {
   $("mid1").textContent = m.join(" "); $("mid1").className = "note" + (m.some(x => x.includes("fehlt")) ? " warn" : "");
   // Gespeicherte Dienstzeiten (für alle Monate, nach Uhrzeit sortiert; lange drücken = löschen)
   $("presets").innerHTML = zeitenListe().sort((a, b) => (vorlage(a).n ? 0 : 1) - (vorlage(b).n ? 0 : 1)).map(x => { const v = vorlage(x); return `<button data-p="${esc(x)}"${v.n ? ' class="vn"' : ""}>${v.n ? `<b>${esc(v.n)}</b> ` : ""}${esc(x)}${v.art ? " · " + esc(v.art) : ""}</button>`; }).join("");
+  wkFill();
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
   const mk = (v, on) => on ? v + (ov && ov.fest ? " (fest)" : " ✎") : v;
@@ -872,6 +873,37 @@ function vorlWire() {
 function vorlSet(k, f, v) { const z = Object.assign({}, state.settings._zinfo || {}); const o = Object.assign({}, z[k] || {}); if (v) o[f] = v; else delete o[f];
   if (Object.keys(o).length) z[k] = o; else delete z[k]; state.settings._zinfo = z; state.settingsT = Date.now(); persist("settings"); }
 $("setBody").addEventListener("change", e => { const i = e.target.closest("[data-vk]"); if (i) vorlSet(i.dataset.vk, i.dataset.vf, i.value.trim()); });
+// Gleiche Dienstzeit auf andere Tage derselben Woche (Mo–So) übernehmen
+let wkSel = new Set(), wkFor = "";
+const WK_ART = ["", "Dienst", "AD", "B", "Mobiles Arbeiten"];
+function wkTage() { const d0 = new Date(cur.y, cur.m - 1, openDay), mo = new Date(d0); mo.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+  return [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mo); d.setDate(mo.getDate() + i); return d; }); }
+function wkFill() {
+  const box = $("wkCopy"); if (!box) return;
+  const d = dayRec(false), key = cur.y + "-" + cur.m + "-" + openDay;
+  if (wkFor !== key) { wkSel = new Set(); wkFor = key; }
+  if (!(d.b1 && d.e1)) { box.innerHTML = ""; return; }
+  const WTK = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  box.innerHTML = `<div class="wk"><div class="wkh">Gleiche Zeit auch an diesen Tagen der Woche:</div><div class="wkr">` + wkTage().map((t, i) => {
+    const ich = t.getMonth() + 1 === cur.m && t.getDate() === openDay && t.getFullYear() === cur.y, rec = (monthData(t.getFullYear(), t.getMonth() + 1).days || {})[t.getDate()];
+    const gleich = rec && rec.b1 === d.b1 && rec.e1 === d.e1, bel = !ich && !gleich && hatEintrag(rec), iso = isoD(t);
+    return `<button class="wkd${ich ? " ich" : ""}${wkSel.has(iso) ? " on" : ""}${bel ? " bel" : ""}${gleich && !ich ? " gl" : ""}" data-wk="${iso}"${ich || (gleich && !ich) ? " disabled" : ""} aria-pressed="${wkSel.has(iso)}"><small>${WTK[i]}</small><b>${t.getDate()}.</b><i>${ich ? "dieser" : gleich ? "✔" : wkSel.has(iso) ? (bel ? "✓ belegt" : "✓") : bel ? "belegt" : ""}</i></button>`; }).join("") +
+    `</div><label class="wko"><input type="checkbox" id="wkOver"> belegte Tage auch überschreiben (Zeiten, Pause, Art)</label>
+    <button class="btn pri" id="wkGo" style="width:100%;margin-top:6px"${wkSel.size ? "" : " disabled"}>${wkSel.size ? "Auf " + wkSel.size + " Tag" + (wkSel.size > 1 ? "e" : "") + " übernehmen" : "Tage antippen"}</button></div>`;
+}
+$("wkCopy").addEventListener("click", e => {
+  const b = e.target.closest("[data-wk]"); if (b && !b.disabled) { const k = b.dataset.wk; wkSel.has(k) ? wkSel.delete(k) : wkSel.add(k); const ov = $("wkOver") && $("wkOver").checked; wkFill(); if (ov) $("wkOver").checked = true; return; }
+  if (e.target.closest("#wkGo")) {
+    const src = dayRec(false), over = $("wkOver").checked, keys = new Set(); let n = 0, sk = 0;
+    [...wkSel].sort().forEach(iso => { const [y, m, t] = iso.split("-").map(Number), md = monthData(y, m, true), rec = md.days[t];
+      if (hatEintrag(rec) && !over) { sk++; return; }
+      const r = Object.assign(rec || {}, {b1: src.b1 || "", e1: src.e1 || "", b2: src.b2 || "", e2: src.e2 || "", pause: src.pause || ""});
+      if (WK_ART.includes(src.art || "")) r.art = src.art || ""; else if (over) r.art = "";
+      ["b2", "e2", "pause", "art"].forEach(k => { if (r[k] === "") delete r[k]; }); md.days[t] = r; md.t = Date.now(); keys.add(mkey(y, m)); n++; });
+    keys.forEach(k => persist("m-" + k)); wkSel = new Set(); fillDay(true); render();
+    toast(n + " Tag" + (n === 1 ? "" : "e") + " übernommen" + (sk ? ", " + sk + " belegte übersprungen (Haken setzen zum Überschreiben)" : "") + ".");
+  }
+});
 function zeitMerken(b, e) {
   if (!b || !e) return; const k = b + "–" + e, z = zeitenListe();
   if (!z.includes(k)) { state.settings._zeiten = z.concat(k).sort(); state.settingsT = Date.now(); persist("settings"); }
@@ -1598,7 +1630,18 @@ $("calGo").onclick = () => {
 $("calBtn2").onclick = calOpen;
 // Kalenderdatei weitergeben. iPhone: Web-Apps dürfen nicht direkt in den Kalender schreiben (data:/blob:-Links blockt iOS) –
 // zuverlässig ist: Teilen-Menü → Mail an sich selbst → Anhang antippen → „Alle hinzufügen“.
-function calZeigen(r) { deliver(r.blob, r.name, "Dienstkalender"); }
+// Wichtig: Safari/iOS lehnt beim Teilen manche Dateitypen ab (canShare = false) – dann landete die Datei bisher im
+// Download-Weg und iOS zeigte sie nur als Text/PDF-Vorschau. Darum: erst text/calendar, sonst als text/plain mit Endung .ics teilen.
+async function calZeigen(r) {
+  if (!(window.claude && window.claude.use) && navigator.share && navigator.canShare) {
+    const txt = await r.blob.text();
+    for (const type of ["text/calendar", "text/plain"]) {
+      let f = null; try { f = new File([txt], r.name, {type}); } catch (e) {}
+      if (f && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f]}); } catch (e) {} return; }
+    }
+  }
+  deliver(r.blob, r.name, "Dienstkalender");
+}
 
 // PDF-Knopf: alle PDFs an einer Stelle (Monat wählbar)
 let pY = cur.y, pM = cur.m;
@@ -2225,7 +2268,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212h"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212j"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;

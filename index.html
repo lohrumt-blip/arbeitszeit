@@ -184,6 +184,13 @@ button{cursor:pointer}
 .calsteps{margin:12px 0 0;padding-left:20px;font-size:14px}.calsteps li{margin-bottom:4px}
 #calL{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}.calo{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);font-size:16px}.calo input{width:22px;height:22px;margin:1px 0 0;flex:none}.calo small{display:block;font-size:13px;color:var(--mute)}
 [hidden]{display:none!important}
+.wk{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.wkh{font-size:13px;color:var(--mute);font-weight:600;margin-bottom:6px}
+.wkr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wkd{border:2px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink);padding:4px 0;display:flex;flex-direction:column;align-items:center;line-height:1.1;font:inherit;min-height:52px}
+.wkd small{font-size:11px;color:var(--mute);font-weight:700}.wkd b{font-size:15px}.wkd i{font-style:normal;font-size:9.5px;color:var(--mute);min-height:11px}
+.wkd.on{background:light-dark(#1F3864,#2F5597);border-color:var(--navy2);color:#fff}.wkd.on small,.wkd.on i{color:#fff}
+.wkd.ich{opacity:.55;border-style:dashed}.wkd.gl{opacity:.6}.wkd.gl i{color:var(--good)}.wkd.bel i{color:var(--acc)}
+.wko{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-top:8px}.wko input{width:20px;height:20px;margin:0}
 .heute{background:var(--card);border-radius:18px;padding:12px 16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);border:0;width:100%;text-align:left;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:start}
 .heute b{display:block;font-size:17px;margin-top:2px;line-height:1.25}.heute .nx{border-left:1px solid var(--line);padding-left:12px}.heute .nx b{font-size:15px}
 .day.leer{min-height:40px;padding-top:3px;padding-bottom:3px}.day.leer .d b{display:inline;font-size:17px;margin-right:3px}.day.leer .d span{font-size:12px}.day.leer .t{font-size:14px}
@@ -282,6 +289,7 @@ button{cursor:pointer}
         <div class="presets" id="presets"></div>
         <p class="note" style="margin:2px 0 0">Gespeicherte Zeiten: antippen = übernehmen · lange drücken = löschen. Namen, Art und Pause unter ⚙︎ → Dienstvorlagen.</p>
         <div class="note" id="mid1"></div>
+        <div id="wkCopy"></div>
         <div id="zweit" hidden>
           <h3 style="margin-top:12px">Zweiter Dienst am selben Tag</h3>
           <div class="times">
@@ -434,7 +442,7 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212h"></script>
-<script src="app.js?v=20261212h"></script>
+<script src="calc.js?v=20261212j"></script>
+<script src="app.js?v=20261212j"></script>
 </body>
 </html>
