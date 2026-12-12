@@ -181,8 +181,7 @@ button{cursor:pointer}
 .dlg p{margin:0 0 14px}
 .dlg .row{display:flex;gap:10px;justify-content:flex-end}
 .sync{font-size:13px;color:var(--mute);text-align:center;margin:12px 0 0}
-.bar .row{gap:6px}.bar .btn{padding:0 6px}.bar #calBtn{flex:0 0 46px;padding:0}.bar #setBtn{flex:0 0 46px}
-.calo{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}.calo input{width:22px;height:22px;margin:1px 0 0;flex:none}.calo small{display:block;font-size:13px;color:var(--mute)}
+.calo{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);font-size:16px}.calo input{width:22px;height:22px;margin:1px 0 0;flex:none}.calo small{display:block;font-size:13px;color:var(--mute)}
 #plF button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700}#plF button.on{background:var(--navy);color:#fff}
 .plc{border-left:5px solid var(--line)}.plc.gut{border-left-color:var(--ok)}.plc.on{border-left-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .tl{display:flex;gap:3px;margin:8px 0;padding-bottom:4px}
@@ -226,7 +225,7 @@ button{cursor:pointer}
 
 <nav class="bar"><div class="row">
   <button class="btn" id="setBtn" aria-label="Einstellungen">⚙︎</button>
-  <button class="btn" id="calBtn" aria-label="Monat in den Kalender übernehmen">📅</button>
+
   <button class="btn" id="kontBtn">Konten</button>
   <button class="btn" id="yearBtn">Jahr</button>
   <button class="btn" id="zulBtn">Zulagen</button>
@@ -399,14 +398,15 @@ button{cursor:pointer}
   <p id="calT" style="font-size:17px;margin-bottom:8px"></p>
   <p class="note" style="margin:0 0 6px">Was soll in den Kalender?</p>
   <div id="calL"></div>
-  <p class="note" style="margin:10px 0 14px">Danach öffnet sich das Teilen-Menü: auf dem iPhone „Kalender“ wählen (falls nicht da: „In Dateien sichern“ und die Datei dort antippen), auf Android deine Kalender-App. Übernimmst du den Monat nach Änderungen nochmal, ersetzt der Kalender die Einträge der gleichen Tage, statt sie doppelt anzulegen. Gelöschte Einträge musst du im Kalender selbst löschen.</p>
-  <div class="row"><button class="btn small" id="calNo">Abbrechen</button><button class="btn pri small" id="calGo">Übernehmen</button></div>
+  <button class="btn pri" id="calGo" style="width:100%;margin-top:12px">Übernehmen</button>
+  <div class="row" style="margin-top:8px"><button class="btn small" id="calNo">Abbrechen</button><button class="btn small" id="calShare">Per Mail/Datei</button></div>
+  <p class="note" style="margin:10px 0 0"><b>iPhone:</b> In der Vorschau „Alle hinzufügen“ tippen. Öffnet sich nichts: „Per Mail/Datei“, Mail an dich selbst, dort den Anhang antippen. <b>Android:</b> Kalender-App wählen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage.</p>
 </div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212e"></script>
-<script src="jspdf.umd.min.js?v=20261212e"></script>
-<script src="app.js?v=20261212e"></script>
+<script src="calc.js?v=20261212f"></script>
+<script src="jspdf.umd.min.js?v=20261212f"></script>
+<script src="app.js?v=20261212f"></script>
 </body>
 </html>

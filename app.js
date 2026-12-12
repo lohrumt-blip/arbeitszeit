@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.37";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Monat in den Handy-Kalender";
+const APP_VERSION = "Version 1.38";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kalender direkt öffnen (iPhone)";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1484,9 +1484,23 @@ $("calNo").onclick = () => $("calDlg").classList.remove("open");
 $("calGo").onclick = () => {
   const o = calOpt(); if (!CAL_OPT.some(([k]) => o[k])) { toast("Bitte mindestens einen Haken setzen."); return; }
   const r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
+  $("calDlg").classList.remove("open"); calZeigen(r);
+};
+$("calShare").onclick = () => {
+  const o = calOpt(), r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
   $("calDlg").classList.remove("open"); deliver(r.blob, r.name, "Dienstkalender " + MONATE_ANZ[cur.m - 1] + " " + cur.y);
 };
-$("calBtn").onclick = calOpen; $("calBtn2").onclick = calOpen;
+$("calBtn2").onclick = calOpen;
+// iPhone/iPad: Kalenderdatei direkt öffnen (zeigt die Kalender-Vorschau mit „Alle hinzufügen“); sonst Teilen-Menü/Download
+const istIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function calZeigen(r) {
+  if (istIOS()) {
+    try { const txt = await r.blob.text(), a = document.createElement("a");
+      a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(txt); a.target = "_blank"; a.rel = "noopener";
+      document.body.appendChild(a); a.click(); a.remove(); return; } catch (e) {}
+  }
+  deliver(r.blob, r.name, "Dienstkalender");
+}
 
 // PDF-Knopf: alle PDFs an einer Stelle (Monat wählbar)
 let pY = cur.y, pM = cur.m;
@@ -1506,7 +1520,7 @@ function fillPdf() {
     `<div class="phd">iPhone-Kalender</div>` +
     it("icsm", "📅", "Kalenderdatei " + MONATE_ANZ[m - 1] + " " + y, "Dienste mit Uhrzeit, Urlaub, Krank, DA, F, Termine", "light-dark(#c0392b,#ff7b6b)") +
     it("icsj", "📅", "Kalenderdatei Jahr " + y, "alle Einträge des Jahres auf einmal", "light-dark(#c0392b,#ff7b6b)") +
-    `<p class="note" style="margin:2px 2px 0">So kommt es in den Kalender: im Teilen-Menü „Kalender“ wählen, oder „In Dateien sichern“, dann in der Dateien-App antippen und „Alle hinzufügen“ wählen (dabei z. B. einen eigenen Kalender „Dienst“ aussuchen). Oder per Mail an dich selbst schicken und dort antippen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage. Was drin ist, stellst du über das 📅-Symbol unten ein.</p>`;
+    `<p class="note" style="margin:2px 2px 0">Auf dem iPhone öffnet sich die Kalender-Vorschau: „Alle hinzufügen“ tippen. Klappt das nicht, im Monat über „📅 Monat in den Kalender übernehmen“ → „Per Mail/Datei“ an dich selbst mailen und den Anhang antippen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage. Was drin ist, stellst du über das 📅-Symbol unten ein.</p>`;
 }
 $("pBody").addEventListener("click", e => {
   const b = e.target.closest("[data-pdf]"); if (!b) return;
@@ -1518,7 +1532,7 @@ $("pBody").addEventListener("click", e => {
     else if (b.dataset.pdf === "abr") { if (b.classList.contains("off")) { toast("Zuerst unter ⚙︎ → Einkommen „Gehalt mitrechnen“ auf Ja stellen und Beträge eintragen."); return; } r = makeAbrPdf(y, m); t = "Monatsabrechnung " + mn; }
     else if (b.dataset.pdf === "jahr") { r = makeYearPdf(y); t = "Jahresübersicht " + y; }
     else if (b.dataset.pdf === "zu") { r = makeZuPdf(y); t = "Zusatzurlaub " + y; }
-    else if (b.dataset.pdf === "icsm" || b.dataset.pdf === "icsj") { r = makeIcs(y, b.dataset.pdf === "icsm" ? m : 0); if (!r.n) { toast("Keine Einträge in diesem Zeitraum."); return; } t = "Dienstkalender"; }
+    else if (b.dataset.pdf === "icsm" || b.dataset.pdf === "icsj") { r = makeIcs(y, b.dataset.pdf === "icsm" ? m : 0); if (!r.n) { toast("Keine Einträge in diesem Zeitraum."); return; } calZeigen(r); return; }
     deliver(r.blob, r.name, t);
   } catch (er) { console.error(er); toast("PDF konnte nicht erstellt werden."); }
 });
