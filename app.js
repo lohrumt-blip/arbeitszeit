@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.69";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · DaA mit Pause nach § 5 AZV, Diensthund-Zeiten über Hundewesen";
+const APP_VERSION = "Version 1.70";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Zusatzurlaub-Nachweis auf einer Seite quer";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -2614,24 +2614,24 @@ function makeZuPdf(y) {
   // Tabelle
   const cw0 = [70, 40, 42, 40, 40, 30, 40, 40, 40, 30, 40, 87.28], cwf = IW / cw0.reduce((a, b) => a + b, 0), cw = cw0.map(w => w * cwf);
   const cx = []; x = M; cw.forEach(w => { cx.push(x); x += w; });
-  let y0 = 96; const rh = 15;
+  let y0 = 92; const rh = 13; // 1.70: kompakter, damit alles auf eine A4-Seite quer passt
   const cell = (i, yy, v, o = {}) => { const span = o.span || 1, w = cw.slice(i, i + span).reduce((a, b) => a + b, 0);
     if (o.fill) { doc.setFillColor(...o.fill); doc.rect(cx[i], yy, w, o.h || rh, "F"); }
     doc.setDrawColor(0); doc.setLineWidth(0.5); doc.rect(cx[i], yy, w, o.h || rh);
     const lines = A(v).split("\n"), hh = o.h || rh, fs = o.s || 7.5;
     lines.forEach((ln, k) => t(ln, o.a === "l" ? cx[i] + 3 : o.a === "r" ? cx[i] + w - 3 : cx[i] + w / 2, yy + hh / 2 - (lines.length - 1) * (fs * 0.55) + k * fs * 1.1 + fs * 0.35, {s: fs, b: o.b, a: o.a === "l" ? "left" : o.a === "r" ? "right" : "center", w: w - 5})); };
   // Kopf: zwei Ebenen
-  cell(0, y0, y + "\nMonat", {h: 44, b: true, fill: YEL, s: 8.5}); cell(1, y0, "4 Schicht-\npaare", {h: 44, b: true, fill: HEADC}); cell(2, y0, "Nacht-\ndienst-\nstunden", {h: 44, b: true, fill: HEADC});
-  cell(3, y0, "§ 12 Abs. 1 EUrlV", {span: 4, h: 16, b: true, fill: HEADC, s: 8.5}); cell(7, y0, "§ 12 Abs. 2 EUrlV", {span: 4, h: 16, b: true, fill: HEADC, s: 8.5});
-  cell(11, y0, "ZUrl\ngesamt", {h: 44, b: true, fill: HEADC});
+  cell(0, y0, y + "\nMonat", {h: 36, b: true, fill: YEL, s: 8.5}); cell(1, y0, "4 Schicht-\npaare", {h: 36, b: true, fill: HEADC}); cell(2, y0, "Nacht-\ndienst-\nstunden", {h: 36, s: 7, b: true, fill: HEADC});
+  cell(3, y0, "§ 12 Abs. 1 EUrlV", {span: 4, h: 14, b: true, fill: HEADC, s: 8.5}); cell(7, y0, "§ 12 Abs. 2 EUrlV", {span: 4, h: 14, b: true, fill: HEADC, s: 8.5});
+  cell(11, y0, "ZUrl\ngesamt", {h: 36, b: true, fill: HEADC});
   [["Übertrag\nVormonat", 3], ["NStd.\ngesamt", 4], ["ZUrl", 5], ["Übertrag\nAbs. 1", 6], ["Übertrag\nVormonat", 7], ["NStd.\ngesamt", 8], ["ZUrl", 9], ["Übertrag\nAbs. 2", 10]]
-    .forEach(([l, i]) => cell(i, y0 + 16, l, {h: 28, b: true, fill: HEADC}));
-  y0 += 44;
+    .forEach(([l, i]) => cell(i, y0 + 14, l, {h: 22, b: true, fill: HEADC, s: 7}));
+  y0 += 36;
   const mx1 = num(setting("set_zumax")) || 70, mx2 = num(setting("set_zumax2")) || 100;
-  cell(0, y0, "Übertrag\nVorjahr", {h: 26, b: true}); cell(1, y0, "", {h: 26}); cell(2, y0, "", {h: 26}); cell(3, y0, d2(H.vj1), {h: 26, fill: YEL, a: "r"});
-  cell(4, y0, "Berechnet werden max.:", {span: 2, h: 26, s: 6.5}); cell(6, y0, d2(mx1), {h: 26, a: "r"});
-  cell(7, y0, d2(H.vj2), {h: 26, fill: YEL, a: "r"}); cell(8, y0, "Berechnet werden max.:", {span: 2, h: 26, s: 6.5}); cell(10, y0, d2(mx2), {h: 26, a: "r"}); cell(11, y0, "", {h: 26});
-  y0 += 26;
+  cell(0, y0, "Übertrag\nVorjahr", {h: 22, b: true}); cell(1, y0, "", {h: 22}); cell(2, y0, "", {h: 22}); cell(3, y0, d2(H.vj1), {h: 22, fill: YEL, a: "r"});
+  cell(4, y0, "Berechnet werden max.:", {span: 2, h: 22, s: 6.5}); cell(6, y0, d2(mx1), {h: 22, a: "r"});
+  cell(7, y0, d2(H.vj2), {h: 22, fill: YEL, a: "r"}); cell(8, y0, "Berechnet werden max.:", {span: 2, h: 22, s: 6.5}); cell(10, y0, d2(mx2), {h: 22, a: "r"}); cell(11, y0, "", {h: 22});
+  y0 += 22;
   H.ms.forEach(r => {
     if (r.hand) { cell(0, y0, "Stand von Hand", {a: "l", b: true, s: 7}); [1, 2, 3, 4, 6, 7, 8, 10].forEach(i => cell(i, y0, "", {fill: YEL}));
       cell(5, y0, d1(r.st.H / 2), {fill: YEL}); cell(9, y0, d1(r.st.T2), {fill: YEL}); cell(11, y0, d1(r.st.H / 2 + r.st.T2), {fill: YEL}); y0 += rh; }
@@ -2650,7 +2650,7 @@ function makeZuPdf(y) {
   cell(0, y0, "Zusatzurlaub insgesamt", {span: 11, a: "l", b: true, fill: HEADC, s: 8.5}); cell(11, y0, d1(H.gesamt), {b: true, a: "r", fill: HEADC, s: 8.5}); y0 += rh;
   if (H.ms.some(r => r.hand)) { t("* Stand von Hand eingetragen (Einstieg mitten im Jahr bzw. Angleichung an die Liste der Dienststelle).", M, y0 + 12, {s: 6.5, c: GREY}); y0 += 10; }
   // Unterschriften
-  y0 += 28; if (y0 > 468) { doc.addPage(); y0 = 60; } const hw = (IW - 30) / 2;
+  y0 += 20; if (y0 > 500) { doc.addPage(); y0 = 60; } const hw = (IW - 30) / 2;
   [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l]) => {
     t(l, xx, y0, {s: 9.5, b: true});
     doc.setLineWidth(0.6); doc.line(xx, y0 + 26, xx + hw, y0 + 26); t("Ort, Datum", xx, y0 + 34, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 34, {s: 6.5, c: GREY});
@@ -2663,7 +2663,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212zc"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212zd"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
