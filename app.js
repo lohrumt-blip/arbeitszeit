@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.42";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kalenderdatei-Teilen repariert";
+const APP_VERSION = "Version 1.44";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Uhrzeit im Kalendertitel";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1599,7 +1599,8 @@ function icsText(von, bis, opt) { // von/bis: {y, m}
       const desc = [tm ? "Termin: " + rec.termin : "", rec.bem ? String(rec.bem) : ""].filter(Boolean).join("\n");
       dienste.forEach(([b, e], i) => { if (e <= b) e.setDate(e.getDate() + 1);
         const was = art && art !== "Dienst" ? artName(art) : "Dienst";
-        ev("d-" + dt(d) + "-" + (i + 1), b, e, false, was + (tm ? " · " + tm : ""), desc); n++; });
+        const uz = pad2(b.getHours()) + ":" + pad2(b.getMinutes()) + "–" + pad2(e.getHours()) + ":" + pad2(e.getMinutes());
+        ev("d-" + dt(d) + "-" + (i + 1), b, e, false, was + " " + uz + (tm ? " · " + tm : ""), desc); n++; });
       const artOhne = opt.d && art && art !== "Dienst" && !abw && !(rec.b1 && rec.e1) && !(rec.b2 && rec.e2);
       if (!dienste.length && !abw && (tm || artOhne)) { const e = new Date(d); e.setDate(e.getDate() + 1);
         ev("t-" + dt(d), d, e, true, [artOhne ? artName(art) : "", tm || ""].filter(Boolean).join(" · "), rec.bem ? String(rec.bem) : ""); n++; }
@@ -1618,6 +1619,7 @@ function calOpen() {
   const o = calOpt();
   $("calT").innerHTML = `<b>${MONATE_ANZ[cur.m - 1]} ${cur.y}</b> in den Kalender übernehmen`;
   $("calL").innerHTML = CAL_OPT.map(([k, l, i]) => `<label class="calo"><input type="checkbox" data-co="${k}"${o[k] ? " checked" : ""}><span>${esc(l)}${i ? `<small>${esc(i)}</small>` : ""}</span></label>`).join("");
+  $("calDir").hidden = !calDirektMoeglich(); $("calGo").textContent = calDirektMoeglich() ? "Teilen (Mail)" : "Übernehmen";
   $("calDlg").classList.add("open");
 }
 $("calL").addEventListener("change", e => { const c = e.target.closest("[data-co]"); if (!c) return; const o = Object.assign({}, state.settings._calopt || {}); o[c.dataset.co] = c.checked; state.settings._calopt = o; state.settingsT = Date.now(); persist("settings"); });
@@ -1627,11 +1629,27 @@ $("calGo").onclick = () => {
   const r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
   $("calDlg").classList.remove("open"); calZeigen(r);
 };
+$("calDir").onclick = () => {
+  const o = calOpt(); if (!CAL_OPT.some(([k]) => o[k])) { toast("Bitte mindestens einen Haken setzen."); return; }
+  const r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
+  $("calDlg").classList.remove("open"); calDirekt(r);
+};
 $("calBtn2").onclick = calOpen;
 // Kalenderdatei weitergeben. iPhone: Web-Apps dürfen nicht direkt in den Kalender schreiben (data:/blob:-Links blockt iOS) –
 // zuverlässig ist: Teilen-Menü → Mail an sich selbst → Anhang antippen → „Alle hinzufügen“.
 // Wichtig: Safari/iOS lehnt beim Teilen manche Dateitypen ab (canShare = false) – dann landete die Datei bisher im
 // Download-Weg und iOS zeigte sie nur als Text/PDF-Vorschau. Darum: erst text/calendar, sonst als text/plain mit Endung .ics teilen.
+// iPhone: echte https-Adresse derselben Seite (vom Offline-Speicher/Service-Worker ausgeliefert, text/calendar) im selben Fenster
+// öffnen – nur so zeigt iOS die Kalender-Abfrage „Alle hinzufügen“. data:/blob:-Links blockiert iOS.
+const istIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const calDirektMoeglich = () => istIOS() && !window.claude && "caches" in window && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+async function calDirekt(r) {
+  try {
+    const txt = await r.blob.text(), c = await caches.open("arbeitszeit-export");
+    await c.put("kalender-export.ics", new Response(txt, {headers: {"Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": "inline; filename=\"" + r.name.replace(/[^\w .-]/g, "_") + "\""}}));
+    location.href = "kalender-export.ics?t=" + Date.now();
+  } catch (e) { console.error(e); toast("Direkt öffnen klappt hier nicht – bitte „Teilen (Mail)“ nehmen."); }
+}
 async function calZeigen(r) {
   if (!(window.claude && window.claude.use) && navigator.share && navigator.canShare) {
     const txt = await r.blob.text();
@@ -2268,7 +2286,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212j"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212l"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;

@@ -435,14 +435,15 @@ button{cursor:pointer}
   <p id="calT" style="font-size:17px;margin-bottom:8px"></p>
   <p class="note" style="margin:0 0 6px">Was soll in den Kalender?</p>
   <div id="calL"></div>
-  <div class="row" style="margin-top:12px"><button class="btn small" id="calNo">Abbrechen</button><button class="btn pri small" id="calGo" style="flex:1">Übernehmen</button></div>
-  <ol class="calsteps"><li>„Übernehmen“ öffnet das Teilen-Menü.</li><li><b>iPhone:</b> „Mail“ an dich selbst schicken, in der Mail den Anhang antippen, „Alle hinzufügen“. <b>Android:</b> Kalender-App wählen.</li></ol>
-  <p class="note" style="margin:6px 0 0">Direkt in den iPhone-Kalender geht es aus einer Web-App nicht, das lässt Apple nicht zu. Nochmal übernehmen ersetzt die Einträge der gleichen Tage.</p>
+  <button class="btn pri" id="calDir" style="width:100%;margin-top:12px" hidden>📅 Direkt im iPhone-Kalender öffnen</button>
+  <div class="row" style="margin-top:8px"><button class="btn small" id="calNo">Abbrechen</button><button class="btn small" id="calGo" style="flex:1">Übernehmen</button></div>
+  <ol class="calsteps"><li><b>Direkt öffnen:</b> das iPhone fragt „Alle hinzufügen“. Danach mit „Fertig“ zurück, ggf. die App neu öffnen.</li><li><b>Teilen (Mail):</b> an dich selbst schicken, in der Mail den Anhang antippen, „Alle hinzufügen“. Geht auch mit „Nachrichten“ an dich selbst. <b>Android:</b> Kalender-App wählen.</li></ol>
+  <p class="note" style="margin:6px 0 0">Die Vorschau aus „In Dateien sichern“ kann nichts hinzufügen, die bitte nicht nehmen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage.</p>
 </div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212j"></script>
-<script src="app.js?v=20261212j"></script>
+<script src="calc.js?v=20261212l"></script>
+<script src="app.js?v=20261212l"></script>
 </body>
 </html>
