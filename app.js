@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.55";
+const APP_VERSION = "Version 1.56";
 const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, DA im Urlaubsplaner mit Überstunden-Vorschau";
 
 // ---------- Zustand
@@ -586,7 +586,7 @@ const FERIEN_ROH = {
 const FERIEN_NAME = {H: "Herbstferien", W: "Weihnachtsferien", Wi: "Winterferien", O: "Osterferien", P: "Pfingstferien", S: "Sommerferien"};
 let ferienMemo = {};
 function ferienListe(bl) {
-  if (ferienMemo[bl]) return ferienMemo[bl];
+  onlMemoCheck(); if (ferienMemo[bl]) return ferienMemo[bl];
   const L = [];
   for (const y0 of Object.keys(FERIEN_ROH)) {
     const Y = +y0, roh = FERIEN_ROH[y0][bl]; if (!roh) continue;
@@ -741,8 +741,16 @@ function artName(a) { const x = ARTEN.find(z => z[0] === a); return x ? x[1].rep
 function tagCls(a) { return a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : (a === "DA" || a === "F" || a === "Freizeitausgleich") ? "f" : ""; }
 
 // ---------- Blätter
-function openSheet(id) { $(id).classList.add("open"); document.body.style.overflow = "hidden"; }
-function closeSheet(id) { $(id).classList.remove("open"); if (!document.querySelector(".sheet.open")) document.body.style.overflow = ""; if (id === "dayS") { openDay = 0; render(); } }
+function openSheet(id) { $(id).classList.add("open"); }
+// Hintergrund sperren, solange ein Fenster/Dialog offen ist (iOS ignoriert overflow:hidden am body → position:fixed)
+let lockY = null;
+function scrollSperre() {
+  const offen = !!document.querySelector(".sheet.open, .dlg.open"), b = document.body;
+  if (offen && lockY === null) { lockY = window.scrollY; Object.assign(b.style, {position: "fixed", top: -lockY + "px", left: "0", right: "0", width: "100%", overflow: "hidden"}); }
+  else if (!offen && lockY !== null) { Object.assign(b.style, {position: "", top: "", left: "", right: "", width: "", overflow: ""}); window.scrollTo(0, lockY); lockY = null; }
+}
+new MutationObserver(scrollSperre).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["class"]});
+function closeSheet(id) { $(id).classList.remove("open"); if (id === "dayS") { openDay = 0; render(); } }
 document.querySelectorAll(".sheet").forEach(s => s.addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(s.id); }));
 
 // ---------- Tag bearbeiten
@@ -1530,9 +1538,10 @@ let plY = cur.y, plM = cur.m, plView = "monat", plFilter = "alle", plData = null
 // Stunden je DA-Tag (⚙︎ „Abzug bei DA“, leer = Regelzeit) und Überstunden-Verlauf mit geplanten DA
 // Startseite: Tage bis zum nächsten Urlaub + alle Urlaubsblöcke des Jahres (aufklappbar)
 function urlaubBloecke(y) {
-  const L = []; let b = null;
+  const L = []; let b = null; const set = calcMonth(y, 1).S.set;
+  if (!Object.keys(state.months || {}).some(k => k.startsWith(y + "-"))) return L;
   for (let d = new Date(y, 0, 1); d.getFullYear() === y; d.setDate(d.getDate() + 1)) {
-    const r = (monthData(y, d.getMonth() + 1).days || {})[d.getDate()], u = r && r.art === "Urlaub", fr = frei(d, calcMonth(y, d.getMonth() + 1).S.set);
+    const r = (monthData(y, d.getMonth() + 1).days || {})[d.getDate()], u = r && r.art === "Urlaub", fr = frei(d, set);
     if (u) { if (b) { b.bis = new Date(d); b.n++; } else b = {von: new Date(d), bis: new Date(d), n: 1}; }
     else if (b && !fr) { L.push(b); b = null; }
   }
@@ -1808,7 +1817,7 @@ function fillPdf() {
     it("abr", "🧾", "Monatsabrechnung " + MONATE_ANZ[m - 1], besOk ? "Gehalt + Zulagen, wie die Bezügemitteilung" : "Erst ⚙︎ → Einkommen → Gehalt mitrechnen = Ja", "light-dark(#1e8a4c,#46c07a)", !besOk) +
     `<div class="phd">Jahr ${y}</div>` +
     it("jahr", "📊", "Jahresübersicht " + y, "alle Monate, Urlaub, Zusatzurlaub, F-Tage · A4 quer", "light-dark(#7a3fc4,#a97be8)") +
-    it("zu", "☾", "Zusatzurlaub-Nachweis " + y, "§ 12 EUrlV, Aufbau wie die Liste der Dienststelle", "light-dark(#7a3fc4,#a97be8)") +
+    it("zu", "☾", "Zusatzurlaub-Nachweis " + y, "§ 12 EUrlV, Aufbau wie die Liste der Dienststelle · A4 quer", "light-dark(#7a3fc4,#a97be8)") +
     `<div class="phd">iPhone-Kalender</div>` +
     it("icsm", "📅", "Kalenderdatei " + MONATE_ANZ[m - 1] + " " + y, "Dienste mit Uhrzeit, Urlaub, Krank, DA, F, Termine", "light-dark(#c0392b,#ff7b6b)") +
     it("icsj", "📅", "Kalenderdatei Jahr " + y, "alle Einträge des Jahres auf einmal", "light-dark(#c0392b,#ff7b6b)") +
@@ -2352,8 +2361,8 @@ document.addEventListener("click", e => {
 function makeZuPdf(y) {
   const H = zuHerkunft(y), Z = calcYear(y).zu;
   const {jsPDF} = window.jspdf;
-  const doc = new jsPDF({orientation: "portrait", unit: "pt", format: "a4"});
-  const W = 595.28, M = 28, IW = W - 2 * M, INK = [0, 0, 0], GREY = [90, 90, 90], YEL = [255, 247, 170], HEADC = [235, 238, 244];
+  const doc = new jsPDF({orientation: "landscape", unit: "pt", format: "a4"});
+  const W = 841.89, M = 28, IW = W - 2 * M, INK = [0, 0, 0], GREY = [90, 90, 90], YEL = [255, 247, 170], HEADC = [235, 238, 244];
   const A = s => String(s == null ? "" : s).replace(/−/g, "-").replace(/✎/g, "*");
   const t = (s, x, yy, o = {}) => { s = A(s); if (!s) return; doc.setFont("helvetica", o.b ? "bold" : "normal"); let fs = o.s || 8; doc.setFontSize(fs);
     if (o.w) while (fs > 5 && doc.getTextWidth(s) > o.w) { fs -= 0.25; doc.setFontSize(fs); }
@@ -2368,9 +2377,9 @@ function makeZuPdf(y) {
   hf[4][2] = IW - hf.reduce((a, x) => a + x[2], 0) + 0; let x = M; doc.setDrawColor(0); doc.setLineWidth(0.6);
   hf.forEach(([l, v, w]) => { t(v, x + 2, 72, {s: 9.5, b: true, w: w - 8}); doc.line(x, 76, x + w - 6, 76); t(l, x + 2, 85, {s: 6.5, c: GREY}); x += w; });
   // Tabelle
-  const cw = [70, 40, 42, 40, 40, 30, 40, 40, 40, 30, 40, 0]; cw[11] = IW - cw.reduce((a, b) => a + b, 0);
+  const cw0 = [70, 40, 42, 40, 40, 30, 40, 40, 40, 30, 40, 87.28], cwf = IW / cw0.reduce((a, b) => a + b, 0), cw = cw0.map(w => w * cwf);
   const cx = []; x = M; cw.forEach(w => { cx.push(x); x += w; });
-  let y0 = 100; const rh = 17;
+  let y0 = 96; const rh = 15;
   const cell = (i, yy, v, o = {}) => { const span = o.span || 1, w = cw.slice(i, i + span).reduce((a, b) => a + b, 0);
     if (o.fill) { doc.setFillColor(...o.fill); doc.rect(cx[i], yy, w, o.h || rh, "F"); }
     doc.setDrawColor(0); doc.setLineWidth(0.5); doc.rect(cx[i], yy, w, o.h || rh);
@@ -2406,20 +2415,20 @@ function makeZuPdf(y) {
   cell(0, y0, "Zusatzurlaub insgesamt", {span: 11, a: "l", b: true, fill: HEADC, s: 8.5}); cell(11, y0, d1(H.gesamt), {b: true, a: "r", fill: HEADC, s: 8.5}); y0 += rh;
   if (H.ms.some(r => r.hand)) { t("* Stand von Hand eingetragen (Einstieg mitten im Jahr bzw. Angleichung an die Liste der Dienststelle).", M, y0 + 12, {s: 6.5, c: GREY}); y0 += 10; }
   // Unterschriften
-  y0 = Math.max(y0 + 40, 640); const hw = (IW - 30) / 2;
+  y0 += 28; if (y0 > 468) { doc.addPage(); y0 = 60; } const hw = (IW - 30) / 2;
   [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l]) => {
     t(l, xx, y0, {s: 9.5, b: true});
-    doc.setLineWidth(0.6); doc.line(xx, y0 + 38, xx + hw, y0 + 38); t("Ort, Datum", xx, y0 + 47, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 47, {s: 6.5, c: GREY});
-    doc.line(xx, y0 + 88, xx + hw, y0 + 88); t("Unterschrift", xx, y0 + 97, {s: 6.5, c: GREY}); });
+    doc.setLineWidth(0.6); doc.line(xx, y0 + 26, xx + hw, y0 + 26); t("Ort, Datum", xx, y0 + 34, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 34, {s: 6.5, c: GREY});
+    doc.line(xx, y0 + 60, xx + hw, y0 + 60); t("Unterschrift", xx, y0 + 68, {s: 6.5, c: GREY}); });
   const n = new Date();
-  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Schätzung zur Kontrolle, verbindlich ist die Personalstelle.", M, 820, {s: 6.5, c: GREY});
+  t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Schätzung zur Kontrolle, verbindlich ist die Personalstelle.", M, 582, {s: 6.5, c: GREY});
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212w"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212x"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2450,13 +2459,16 @@ const korrR = () => Object.assign({fer: [], ferAus: [], ft: {}, ftAus: [], sp: [
 function korrW(f) { const k = korrR(); f(k); state.settings._korr = k; state.settingsT = Date.now(); persist("settings"); onlChanged(); }
 let ftMemo = {}, spMemo = null;
 function onlChanged() { ferienMemo = {}; ftMemo = {}; spMemo = null; memo.clear(); }
+// Einstellungen von außen geändert (Sicherung geladen, Sync) → eigene Zwischenspeicher verwerfen
+let onlT = null;
+function onlMemoCheck() { if (state.settingsT !== onlT) { onlT = state.settingsT; ferienMemo = {}; ftMemo = {}; spMemo = null; } }
 const strD = s => { const [Y, M, D] = String(s).slice(0, 10).split("-").map(Number); return new Date(Y, M - 1, D); };
 const datDe = s => { const d = strD(s); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear(); };
 
 // Feiertage: Formel (calc.js) + zusätzliche Online-Feiertage + Handkorrektur (hinzufügen / „kein Feiertag“)
 const _ftBasis = feiertage;
 feiertage = function (y, bl) {
-  const key = y + "/" + bl; if (ftMemo[key]) return ftMemo[key];
+  onlMemoCheck(); const key = y + "/" + bl; if (ftMemo[key]) return ftMemo[key];
   const L = Object.assign({}, _ftBasis(y, bl)), k = korrR(), on = (ONL.ft || {})[bl] || {};
   Object.entries(on).forEach(([d, n]) => { if (+d.slice(0, 4) === y && !L[d]) L[d] = n; });
   Object.entries(k.ft || {}).forEach(([d, n]) => { if (+d.slice(0, 4) === y) L[d] = n; });
@@ -2513,7 +2525,7 @@ function spIndex() {
   Object.values(ix).forEach(L => L.sort((a, b) => (a.uz || "99") < (b.uz || "99") ? -1 : (a.uz || "99") > (b.uz || "99") ? 1 : 0));
   spMemo = {sig, ix}; return ix;
 }
-function sportTag(y, m, t) { return spIndex()[y + "-" + pad2(m) + "-" + pad2(t)] || []; }
+function sportTag(y, m, t) { onlMemoCheck(); return spIndex()[y + "-" + pad2(m) + "-" + pad2(t)] || []; }
 const spOffen = new Set();
 function sportTags(y, m, t) {
   const L = sportTag(y, m, t); if (!L.length) return [];
