@@ -181,6 +181,10 @@ button{cursor:pointer}
 .dlg p{margin:0 0 14px}
 .dlg .row{display:flex;gap:10px;justify-content:flex-end}
 .sync{font-size:13px;color:var(--mute);text-align:center;margin:12px 0 0}
+#plF button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700}#plF button.on{background:var(--navy);color:#fff}
+.plc{border-left:5px solid var(--line)}.plc.gut{border-left-color:var(--ok)}.plc.on{border-left-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.btn.plstar{min-height:40px;padding:0 10px;font-size:26px;color:var(--acc)}
+.pln{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--input);padding:8px 10px;font-size:15px;resize:none;min-height:38px}
 @media(max-width:400px){.konto{grid-template-columns:1fr}.konto .big{font-size:36px}.res{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 .ch{font-size:14px}}
 </style>
 </head>
@@ -203,6 +207,7 @@ button{cursor:pointer}
     <div class="ut" id="uebT"></div>
     <div class="foot" id="uebF"></div>
   </button>
+  <button class="ueb" id="planCard" hidden aria-label="Urlaubsplaner öffnen"><h3>🌴 Urlaubsplaner<span>öffnen ›</span></h3><div class="foot" style="margin-top:0;padding-top:0;border-top:0">Brückentage, Vorschläge merken, Urlaub eintragen</div></button>
   <p class="hint">Tag antippen, um Dienst, Zeiten und Pause einzutragen. Leere Werktage zählen als Soll erfüllt.</p>
   <div class="list" id="list"></div>
   <p class="sync" id="sync"></p>
@@ -343,6 +348,14 @@ button{cursor:pointer}
   </div>
 </section>
 
+<section class="sheet" id="planS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><button class="btn ghost small" id="plPrev" aria-label="Vorjahr">‹</button><h2 id="plTitle">Urlaubsplaner</h2><button class="btn ghost small" id="plNext" aria-label="Nächstes Jahr">›</button><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb" id="plBody"></div>
+  </div>
+</section>
+
 <section class="sheet" id="setS" aria-modal="true" role="dialog">
   <div class="bd" data-close></div>
   <div class="pn">
@@ -373,8 +386,8 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212b"></script>
-<script src="jspdf.umd.min.js?v=20261212b"></script>
-<script src="app.js?v=20261212b"></script>
+<script src="calc.js?v=20261212c"></script>
+<script src="jspdf.umd.min.js?v=20261212c"></script>
+<script src="app.js?v=20261212c"></script>
 </body>
 </html>
