@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.35";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kalenderdatei für iPhone-Kalender";
+const APP_VERSION = "Version 1.36";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Zeitstrahl im Urlaubsplaner";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1318,6 +1318,24 @@ function planTage(r) { // Zustand der vorgeschlagenen Urlaubstage im Kalender
 const planAnlass = r => [...new Set(r.feiertage.map(([d, n]) => n.replace(" (frei)", "")))].join(", ");
 function planBereiche(L) { const r = []; L.forEach(d => { const l = r[r.length - 1]; if (l && Math.round((d - l[1]) / 864e5) === 1) l[1] = d; else r.push([d, d]); });
   return r.map(([a, b]) => +a === +b ? kurzDat(a) : kurzDat(a) + " – " + kurzDat(b)).join(", "); }
+function planLeiste(r, set) {
+  const WT2 = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], vor = new Set(r.urlaub.map(isoD));
+  const a = new Date(r.von); a.setDate(a.getDate() - 4); const e = new Date(r.bis); e.setDate(e.getDate() + 4);
+  let h = "", lastM = -1;
+  for (let d = new Date(a); d <= e; d.setDate(d.getDate() + 1)) {
+    const rec = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()], wd = d.getDay(), fr = frei(d, set);
+    const ft = fr && wd !== 0 && wd !== 6, inB = d >= r.von && d <= r.bis;
+    let c = "c" + (wd === 6 ? " sa" : wd === 0 ? " so" : ft ? " ft" : "") + (inB ? " in" : "");
+    let mark = "";
+    if (rec && rec.art === "Urlaub") { c += " ur"; mark = "U"; }
+    else if (hatEintrag(rec)) { c += " be"; mark = rec.art && rec.art !== "Dienst" ? String(rec.art).slice(0, 2) : (rec.b1 || rec.b2 ? "D" : "•"); }
+    else if (vor.has(isoD(d))) { c += " vo"; mark = "U?"; }
+    else if (ft) mark = "FT";
+    if (d.getMonth() !== lastM) { lastM = d.getMonth(); h += `<span class="mo">${MONATE_ANZ[lastM].slice(0, 3)}</span>`; }
+    h += `<button class="${c}" data-tld="${isoD(d)}" aria-label="${kurzDat(d)}${ft ? " Feiertag" : ""}${mark === "U" ? " Urlaub" : mark === "U?" ? " Vorschlag Urlaub" : ""}"><small>${WT2[wd]}</small><b>${d.getDate()}</b><i>${mark}</i></button>`;
+  }
+  return `<div class="hs tl">${h}</div>`;
+}
 let plY = cur.y, plFilter = "alle", plData = null;
 function fillPlan() {
   const y = plY, set = calcMonth(y, 1).S.set, P = brueckenPlan(y, set, frei, feiertagName), J = planJahr(y);
@@ -1332,6 +1350,7 @@ function fillPlan() {
   let h = `<p class="note" style="margin:0 0 8px">Vorschläge, wie du mit wenig Urlaubstagen lange frei hast (Feiertage ${esc(blName)}${set.hsfrei ? ", 24./31.12. dienstfrei" : ""}). Mit ☆ merkst du dir einen Vorschlag, „In Kalender eintragen“ setzt die Urlaubstage im Monat. Diese Ansicht ist nur auf diesem Gerät freigeschaltet.</p>
     <div class="sec" style="display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px"><span>Geplant: <b>${sumU} Urlaubstage</b> für <b>${sumF} Tage frei</b></span>${rest !== null && !isNaN(rest) ? `<span>Resturlaub ${y}: <b>${tg(rest)}</b></span>` : ""}</div>
     <div class="chips" id="plF" style="margin:0 0 10px">${[["alle", "Alle"], ["gut", "Lohnend (ab Faktor 3)"], ["gepl", "Nur geplant"]].map(([k, l]) => `<button data-plf="${k}" class="${plFilter === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  h += `<p class="note" style="margin:0 2px 10px">Leiste: <b>U?</b> = Vorschlag, <b>U</b> = Urlaub eingetragen, <b>D</b> = Dienst, <b>FT</b> = Feiertag. Einen Arbeitstag antippen = Urlaub dazu oder wieder weg, so kannst du verlängern.</p>`;
   h += shown.length ? shown.map(({r, key, st, j}) => {
     const on = !!j.g;
     return `<div class="sec plc${on ? " on" : ""}${r.r >= 4 ? " gut" : ""}" data-pk="${key}">
@@ -1339,6 +1358,7 @@ function fillPlan() {
         <div style="font-size:14px;margin-top:2px">${kurzDat(r.von)} – ${kurzDat(r.bis)}${r.bis.getFullYear()}</div></div>
         <button class="btn ghost plstar" data-plg="${key}" aria-label="${on ? "Als nicht geplant markieren" : "Als geplant merken"}" aria-pressed="${on ? "true" : "false"}">${j.g ? "★" : "☆"}</button></div>
       <div class="chips" style="margin:6px 0"><span><b>${r.L}</b> Tage frei</span><span><b>${r.k}</b> Urlaubstag${r.k > 1 ? "e" : ""}</span><span class="${r.r >= 4 ? "ok" : ""}">Faktor <b>${fak(r.r)}</b></span>${st.alle ? `<span class="ok">✔ im Kalender</span>` : st.ur ? `<span>${st.ur} von ${r.k} schon Urlaub</span>` : ""}</div>
+      ${planLeiste(r, set)}
       <div style="font-size:14px">Urlaub nehmen: <b>${esc(planBereiche(r.urlaub))}</b></div>
       ${st.bel.length ? `<p class="note" style="margin:4px 0 0;color:var(--bad)">Schon belegt (z. B. Dienst): ${esc(st.bel.map(kurzDat).join(", "))} – wird beim Eintragen übersprungen.</p>` : ""}
       <textarea class="pln" data-pln="${key}" rows="1" placeholder="Notiz, z. B. mit Familie abstimmen">${esc(j.n || "")}</textarea>
@@ -1351,6 +1371,14 @@ function fillPlan() {
   h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Meine Notizen ${y}</h3><textarea class="pln" id="plNote" rows="4" placeholder="z. B. Schulferien, Familienurlaub, Absprachen mit Kollegen">${esc(J.n || "")}</textarea></div>
     <button class="btn" id="plPdf" style="width:100%">Als PDF ausgeben</button>`;
   $("plBody").innerHTML = h;
+}
+function planTagTipp(iso) {
+  const [y, m, t] = iso.split("-").map(Number), d = new Date(y, m - 1, t), set = calcMonth(y, m).S.set, md = monthData(y, m, true), rec = md.days[t];
+  if (rec && rec.art === "Urlaub") { delete rec.art; if (!hatEintrag(rec)) delete md.days[t]; toast(kurzDat(d) + " kein Urlaub mehr."); }
+  else if (frei(d, set)) { toast(kurzDat(d) + " ist sowieso frei."); return; }
+  else if (hatEintrag(rec)) { toast(kurzDat(d) + ": hier steht schon etwas (z. B. Dienst). Bitte im Monat ändern."); return; }
+  else { md.days[t] = Object.assign(rec || {}, {art: "Urlaub"}); toast(kurzDat(d) + " Urlaub eingetragen."); }
+  md.t = Date.now(); persist("m-" + mkey(y, m)); const sc = $("plBody").scrollTop; fillPlan(); $("plBody").scrollTop = sc; render();
 }
 function planEintragen(r) {
   const keys = new Set(); let n = 0, sk = 0;
@@ -1368,6 +1396,7 @@ function planAustragen(r) {
   return n;
 }
 $("plBody").addEventListener("click", e => {
+  const tl = e.target.closest("[data-tld]"); if (tl) { planTagTipp(tl.dataset.tld); return; }
   const f = e.target.closest("[data-plf]"); if (f) { plFilter = f.dataset.plf; fillPlan(); return; }
   const find = k => plData.out.find(r => planKey(r) === k);
   const g = e.target.closest("[data-plg]"); if (g) { const J = planJahr(plY, true), o = J.s[g.dataset.plg] = J.s[g.dataset.plg] || {}; o.g = !o.g; if (!o.g && !o.n) delete J.s[g.dataset.plg]; planSave(); fillPlan(); return; }
