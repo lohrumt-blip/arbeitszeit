@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.46";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Urlaubsplaner mit Monats- und Jahreskalender";
+const APP_VERSION = "Version 1.47";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Online-Daten: Ferien, Feiertage, Sport";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -598,7 +598,7 @@ function ferienListe(bl) {
       });
     });
   }
-  return (ferienMemo[bl] = L);
+  return (ferienMemo[bl] = ferienMisch(bl, L));
 }
 function ferienTag(y, m, t) {
   if (setting("set_ferien") !== "Ja") return null;
@@ -657,7 +657,7 @@ function render() {
     else if (art && art !== "Dienst") tags.push(`<span class="tag ${tagCls(art)}">${esc(art)}</span>`);
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
-    { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
+    { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); tags.push(...sportTags(cur.y, cur.m, t)); }
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (det[t] && det[t].hundUeb) tags.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
     if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
@@ -856,6 +856,7 @@ function fillDay(keepInputs) {
   { const j = djTag(cur.y, cur.m, openDay), rz = ruhezeit(cur.y, cur.m, openDay), L = [];
     if (j) L.push(`<b>🎉 ${esc(djText(j))}</b><br><small>§ 2 DJubV, § 19 Abs. 1 Nr. 3 SUrlV · Beträge unter ⚙︎ → Persönliche Angaben änderbar</small>`);
     if (rz !== null) L.push(`<b>⚠ Ruhezeit nur ${de(rz, 1)} Std.</b> vor diesem Dienst. Vorgesehen sind 11 Std. am Stück je 24 Std. (§ 5 Abs. 3 AZV). Nur zur Info.`);
+    { const si = sportInfo(cur.y, cur.m, openDay); if (si) L.push(si); }
     $("dInfo").innerHTML = L.map(x => `<div class="sec dinfo">${x}</div>`).join(""); }
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
@@ -1130,7 +1131,7 @@ $("kBody").addEventListener("change", e => {
 
 // ---------- Einstellungen
 const GROUPS = [
-  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde", "für die Dienstjubiläen (25, 40, 50 Jahre)", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · Herbst 2026 bis Sommer 2028 · Stand KMK, ohne Gewähr", ["Nein", "Ja"]]]],
+  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde", "für die Dienstjubiläen (25, 40, 50 Jahre)", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
@@ -1171,6 +1172,7 @@ const FOLDS = [
   ["ein", "🧾", "Einkommen: Gehalt und Steuer", "Besoldung selbst eintragen, Lohnsteuer, Kirchensteuer", ["#Steuer", "set_stmodus", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_lstref", "set_faktor", "set_stfb", "set_kist", "set_kistland", "set_dwzfrei", "#Nur bei Rechenart Prozent", "set_lst", "set_kistsatz", "set_soli", "#Gehalt (Besoldung)", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz"]],
   ["hund", "🐕", "Hundewesen", "Aufwandsentschädigung, Pflegezeit, Tierarzt", ["set_hund", "set_hundort", "set_hundae1", "set_hundae2", "set_hundst", "set_hundmin", "set_hundtage", "@hz"]],
   ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
+  ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
 const foldOpen = new Set();
 function fillSettings() {
@@ -1193,7 +1195,7 @@ function fillSettings() {
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
   FOLDS.forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
-    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@vorl") b += vorlHtml(); else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
+    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
@@ -1205,8 +1207,8 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
-    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
@@ -2358,7 +2360,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212n"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212o"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2366,6 +2368,237 @@ document.addEventListener("click", e => {
   ladePdf().then(() => b.click(), () => toast("PDF-Programm konnte nicht geladen werden. Bitte einmal mit Internet öffnen."));
 }, true);
 window.__az = {ladePdf, hinweise, vorjahrRest, vglHtml, calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+
+// ---------- Online-Daten (1.47): Schulferien, Feiertage, Sport – Handkorrekturen haben immer Vorrang
+// Quellen ohne Schlüssel: OpenHolidays (Ferien/Feiertage), OpenLigaDB (Fußball), Jolpica-F1 (Formel 1).
+// Online-Daten liegen nur auf diesem Gerät (localStorage), Handkorrekturen in den Einstellungen (mit Sicherung/Sync).
+Object.assign(DEFAULTS, {set_sp_bl1: "Nein", set_sp_bl2: "Nein", set_sp_dfb: "Nein", set_sp_ucl: "Nein", set_sp_uel: "Nein", set_sp_tur: "Nein", set_sp_f1: "Nein", set_spteam: "", set_spauto: "Ja"});
+Object.assign(ITEM, {
+  set_sp_bl1: ["set_sp_bl1", "1. Bundesliga", "", ["Nein", "Ja"]],
+  set_sp_bl2: ["set_sp_bl2", "2. Bundesliga", "", ["Nein", "Ja"]],
+  set_sp_dfb: ["set_sp_dfb", "DFB-Pokal", "", ["Nein", "Ja"]],
+  set_sp_ucl: ["set_sp_ucl", "Champions League", "", ["Nein", "Ja"]],
+  set_sp_uel: ["set_sp_uel", "Europa League", "", ["Nein", "Ja"]],
+  set_sp_tur: ["set_sp_tur", "WM und EM", "Eröffnung, Finale und Spiele von Deutschland", ["Nein", "Ja"]],
+  set_sp_f1: ["set_sp_f1", "Formel 1", "Startzeit in deutscher Zeit", ["Nein", "Rennen", "Rennen + Qualifying"]],
+  set_spteam: ["set_spteam", "Nur mein Verein (optional)", "z. B. „Bayern“ oder „Mainz“ – dann stehen nur dessen Spiele mit Uhrzeit im Kalender; leer = Anzahl Spiele je Tag", "text"],
+  set_spauto: ["set_spauto", "Automatisch aktualisieren", "beim Öffnen der App, höchstens 1× am Tag (Sport) bzw. 1× pro Woche (Ferien)", ["Ja", "Nein"]]
+});
+const ONL_KEY = "arbeitszeit.online.v1";
+let ONL = (() => { try { return JSON.parse(localStorage.getItem(ONL_KEY)) || {}; } catch (e) { return {}; } })();
+function onlSave() { try { localStorage.setItem(ONL_KEY, JSON.stringify(ONL)); } catch (e) { toast("Gerätespeicher voll – Online-Daten nicht gespeichert."); } }
+const korrR = () => Object.assign({fer: [], ferAus: [], ft: {}, ftAus: [], sp: []}, state.settings._korr || {});
+function korrW(f) { const k = korrR(); f(k); state.settings._korr = k; state.settingsT = Date.now(); persist("settings"); onlChanged(); }
+let ftMemo = {}, spMemo = null;
+function onlChanged() { ferienMemo = {}; ftMemo = {}; spMemo = null; memo.clear(); }
+const strD = s => { const [Y, M, D] = String(s).slice(0, 10).split("-").map(Number); return new Date(Y, M - 1, D); };
+const datDe = s => { const d = strD(s); return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear(); };
+
+// Feiertage: Formel (calc.js) + zusätzliche Online-Feiertage + Handkorrektur (hinzufügen / „kein Feiertag“)
+const _ftBasis = feiertage;
+feiertage = function (y, bl) {
+  const key = y + "/" + bl; if (ftMemo[key]) return ftMemo[key];
+  const L = Object.assign({}, _ftBasis(y, bl)), k = korrR(), on = (ONL.ft || {})[bl] || {};
+  Object.entries(on).forEach(([d, n]) => { if (+d.slice(0, 4) === y && !L[d]) L[d] = n; });
+  Object.entries(k.ft || {}).forEach(([d, n]) => { if (+d.slice(0, 4) === y) L[d] = n; });
+  (k.ftAus || []).forEach(d => { if (+String(d).slice(0, 4) === y) delete L[d]; });
+  return (ftMemo[key] = L);
+};
+// Ferien: eingebaut → online (ersetzt im abgedeckten Zeitraum) → Handkorrektur
+function ferienMisch(bl, L) {
+  L.forEach(x => x.src = "eingebaut");
+  const O = ((ONL.fer || {})[bl] || {}).list;
+  if (O && O.length) {
+    const ov = O.map(([v, b, n]) => ({von: strD(v), bis: strD(b), name: n, src: "online"}));
+    const a = Math.min(...ov.map(x => +x.von)), z = Math.max(...ov.map(x => +x.bis));
+    L = L.filter(x => +x.bis < a || +x.von > z).concat(ov);
+  }
+  const k = korrR(), aus = new Set(k.ferAus || []);
+  L = L.filter(x => !aus.has(iso(x.von) + "|" + x.name));
+  (k.fer || []).forEach((x, i) => L.push({von: strD(x.v), bis: strD(x.b || x.v), name: x.n || "Ferien", src: "von Hand", hi: i}));
+  return L.sort((p, q) => p.von - q.von);
+}
+
+// Sport
+const SP_LIGEN = [["bl1", "1. Bundesliga", "1. BL", ["bl1"]], ["bl2", "2. Bundesliga", "2. BL", ["bl2"]], ["dfb", "DFB-Pokal", "Pokal", ["dfb"]], ["ucl", "Champions League", "CL", ["ucl", "ucl{Y}"]], ["uel", "Europa League", "EL", ["uel", "uel{Y}"]]];
+const TURNIERE = [["WM 2026", "2026-06-11", "2026-07-19", ["wm26", "wm2026"]], ["EM 2028", "2028-06-09", "2028-07-09", ["em28", "em2028", "em"]], ["WM 2030", "2030-06-08", "2030-07-21", ["wm30", "wm2030", "wm"]]];
+const spAn = k => setting("set_sp_" + k) === "Ja";
+const sportAn = () => SP_LIGEN.some(([k]) => spAn(k)) || spAn("tur") || setting("set_sp_f1") !== "Nein" || korrR().sp.length > 0;
+const f1Name = n => "GP " + String(n || "").replace(/\s*Grand Prix\s*/i, " ").trim();
+function spIndex() {
+  const sig = JSON.stringify([SP_LIGEN.map(([k]) => setting("set_sp_" + k)), setting("set_sp_tur"), setting("set_sp_f1"), setting("set_spteam"), ONL.tsSport || 0, (state.settings._korr || {}).sp]);
+  if (spMemo && spMemo.sig === sig) return spMemo.ix;
+  const ix = {}, add = (d, it) => (ix[d] = ix[d] || []).push(it);
+  const team = setting("set_spteam").toLowerCase().trim(), trifft = (a, b) => team && (String(a).toLowerCase().includes(team) || String(b).toLowerCase().includes(team));
+  const sp = ONL.sp || {};
+  SP_LIGEN.forEach(([k, , kurz]) => { if (!spAn(k)) return;
+    Object.keys(sp).filter(x => x.split("/")[0] === k).forEach(x => {
+      const proTag = {};
+      (sp[x].list || []).forEach(([d, uz, t1, t2, res, gr]) => {
+        const zeile = `${uz} ${t1} – ${t2}${res ? " " + res : ""}`;
+        if (team) { if (trifft(t1, t2)) add(d, {i: "⚽", k: `${kurz} ${t1} – ${t2} ${uz}${res ? " (" + res + ")" : ""}`, l: [zeile], g: gr}); return; }
+        (proTag[d] = proTag[d] || {n: 0, gr, l: []}).n++; proTag[d].l.push(zeile);
+      });
+      Object.entries(proTag).forEach(([d, o]) => add(d, {i: "⚽", k: `${kurz} · ${o.n} ${o.n === 1 ? "Spiel" : "Spiele"}`, g: o.gr, l: o.l.sort()}));
+    });
+  });
+  if (spAn("tur")) TURNIERE.forEach(([n, a, z]) => {
+    add(a, {i: "🏆", k: n + " – Eröffnung"}); add(z, {i: "🏆", k: n + " – Finale"});
+    const x = sp["tur/" + n];
+    if (x) (x.list || []).forEach(([d, uz, t1, t2, res, gr]) => { if (/deutschland|germany/i.test(t1 + " " + t2) || trifft(t1, t2)) add(d, {i: "🏆", k: `${n.split(" ")[0]} ${t1} – ${t2} ${uz}${res ? " (" + res + ")" : ""}`, g: gr}); });
+  });
+  const f1 = setting("set_sp_f1");
+  if (f1 !== "Nein") Object.values(ONL.f1 || {}).forEach(L => L.forEach(([d, uz, n, typ]) => {
+    if (typ === "R") add(d, {i: "🏎", k: `${f1Name(n)} ${uz}`.trim()});
+    else if (f1 === "Rennen + Qualifying") add(d, {i: "🏎", k: `${typ === "S" ? "Sprint" : "Quali"} ${f1Name(n).slice(3)} ${uz}`.trim()});
+  }));
+  (korrR().sp || []).forEach((x, i) => add(x.d, {i: "📌", k: x.t || "Termin", hi: i}));
+  spMemo = {sig, ix}; return ix;
+}
+function sportTag(y, m, t) { return spIndex()[y + "-" + pad2(m) + "-" + pad2(t)] || []; }
+function sportTags(y, m, t) {
+  const L = sportTag(y, m, t); if (!L.length) return [];
+  const o = L.slice(0, 2).map(x => `<span class="tag sp">${x.i} ${esc(x.k)}</span>`);
+  if (L.length > 2) o.push(`<span class="tag sp">+${L.length - 2}</span>`);
+  return o;
+}
+function sportInfo(y, m, t) {
+  const L = sportTag(y, m, t); if (!L.length) return "";
+  return `<b>Sport an diesem Tag</b>` + L.map(x => `<div class="spz">${x.i} ${esc(x.k)}${x.g ? ` <small>${esc(x.g)}</small>` : ""}${x.l && x.l.length > 1 ? `<details><summary>alle Spiele</summary>${x.l.map(z => `<div>${esc(z)}</div>`).join("")}</details>` : ""}</div>`).join("") + `<small>Stand: ${ONL.tsSport ? new Date(ONL.tsSport).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "nur eigene Einträge"} · ⚙︎ → Online-Daten</small>`;
+}
+
+// Abruf
+async function holJson(url, ms) {
+  const ac = "AbortController" in window ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), ms || 15000) : 0;
+  try { const r = await fetch(url, {signal: ac ? ac.signal : undefined, headers: {accept: "application/json"}, cache: "no-cache"}); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); }
+  finally { clearTimeout(to); }
+}
+const ohName = n => Array.isArray(n) ? ((n.find(x => x.language === "DE") || n[0] || {}).text || "") : String(n || "");
+let onlLaeuft = false;
+async function onlAktualisieren(was, still) {
+  if (onlLaeuft) return null; onlLaeuft = true;
+  const bl = LAENDER[setting("set_bl")] || "RP", Y0 = new Date().getFullYear(), msg = [], fehler = [];
+  try {
+    if (was.ferien || was.ft) {
+      const von = (Y0 - 1) + "-01-01", bis = (Y0 + 1) + "-12-31", q = `countryIsoCode=DE&subdivisionCode=DE-${bl}&languageIsoCode=DE&validFrom=${von}&validTo=${bis}`;
+      if (was.ferien) try {
+        const j = await holJson("https://openholidaysapi.org/SchoolHolidays?" + q);
+        const list = (j || []).filter(x => x.startDate && x.endDate).map(x => [x.startDate.slice(0, 10), x.endDate.slice(0, 10), ohName(x.name) || "Ferien"]);
+        if (list.length) { ONL.fer = ONL.fer || {}; ONL.fer[bl] = {list, ts: Date.now()}; ONL.tsFer = Date.now(); msg.push(`Ferien ${bl}: ${list.length} Zeiträume ${Y0 - 1}–${Y0 + 1} ✓`); }
+        else fehler.push("Ferien (keine Daten)");
+      } catch (e) { fehler.push("Ferien"); }
+      if (was.ft) try {
+        const j = await holJson("https://openholidaysapi.org/PublicHolidays?" + q);
+        const on = {}, nur = [];
+        (j || []).forEach(x => { const subs = (x.subdivisions || []).map(s => s.code); const d = String(x.startDate).slice(0, 10);
+          if (x.nationwide || subs.includes("DE-" + bl)) on[d] = ohName(x.name); else if (subs.some(c => c.startsWith("DE-" + bl + "-"))) nur.push(datDe(d) + " " + ohName(x.name)); });
+        const extra = {}, fehlt = [];
+        for (let y = Y0 - 1; y <= Y0 + 1; y++) { const F = _ftBasis(y, bl); Object.keys(F).forEach(d => { if (!on[d]) fehlt.push(datDe(d) + " " + F[d]); }); }
+        Object.entries(on).forEach(([d, n]) => { if (!_ftBasis(+d.slice(0, 4), bl)[d]) extra[d] = n; });
+        if (Object.keys(on).length) {
+          ONL.ft = ONL.ft || {}; ONL.ft[bl] = extra; ONL.tsFt = Date.now();
+          const ex = Object.entries(extra).map(([d, n]) => datDe(d) + " " + n);
+          msg.push(`Feiertage ${bl}: ${ex.length ? "zusätzlich übernommen: " + ex.join(", ") : "stimmen mit der eingebauten Berechnung überein ✓"}${fehlt.length ? " · online nicht gefunden (bleibt trotzdem): " + fehlt.slice(0, 4).join(", ") + (fehlt.length > 4 ? " und " + (fehlt.length - 4) + " weitere" : "") : ""}${nur.length ? " · nur in Teilen des Landes (nicht übernommen, ggf. von Hand): " + nur.join(", ") : ""}`);
+        } else fehler.push("Feiertage (keine Daten)");
+      } catch (e) { fehler.push("Feiertage"); }
+    }
+    if (was.sport) {
+      const seasons = [...new Set([Y0 - 1, Y0, cur.y - 1, cur.y])], jobs = [];
+      ONL.sp = ONL.sp || {}; ONL.f1 = ONL.f1 || {};
+      const liga = async (key, cand, season, label) => {
+        let best = null;
+        for (const c of cand) { try { const j = await holJson(`https://api.openligadb.de/getmatchdata/${c.replace("{Y}", season)}/${season}`);
+          const list = (j || []).filter(x => x.matchDateTime).map(x => { const er = (x.matchResults || []).slice().sort((p, q) => (q.resultTypeID || 0) - (p.resultTypeID || 0))[0];
+            return [x.matchDateTime.slice(0, 10), x.matchDateTime.slice(11, 16), (x.team1 || {}).teamName || "?", (x.team2 || {}).teamName || "?", x.matchIsFinished && er ? er.pointsTeam1 + ":" + er.pointsTeam2 : "", (x.group || {}).groupName || ""]; });
+          if (!best || list.length > best.list.length) best = {sc: c, list}; } catch (e) { if (!best) best = null; } }
+        if (best && best.list.length) { ONL.sp[key] = {sc: best.sc, list: best.list, ts: Date.now()}; return [label, best.list.length]; }
+        return [label, best ? 0 : -1];
+      };
+      SP_LIGEN.forEach(([k, name, , cand]) => { if (spAn(k)) seasons.forEach(s => jobs.push(liga(k + "/" + s, cand, s, name))); });
+      if (spAn("tur")) TURNIERE.forEach(([n, a, , cand]) => { const ty = +a.slice(0, 4); if (ty >= Y0 - 1 && ty <= Y0 + 2) jobs.push(liga("tur/" + n, cand, ty, n)); });
+      if (setting("set_sp_f1") !== "Nein") [...new Set([Y0, Y0 + 1, cur.y])].forEach(y => jobs.push((async () => {
+        try { const j = await holJson(`https://api.jolpi.ca/ergast/f1/${y}/races.json?limit=100`);
+          const R = (((j || {}).MRData || {}).RaceTable || {}).Races || [], L = [];
+          const zeit = o => { if (!o || !o.date) return null; if (!o.time) return [o.date, ""]; const d = new Date(o.date + "T" + o.time); return isNaN(d) ? [o.date, ""] : [iso(d), pad2(d.getHours()) + ":" + pad2(d.getMinutes())]; };
+          R.forEach(r => { const z = zeit(r); if (z) L.push([z[0], z[1], r.raceName, "R"]); const q = zeit(r.Qualifying); if (q) L.push([q[0], q[1], r.raceName, "Q"]); const s = zeit(r.Sprint); if (s) L.push([s[0], s[1], r.raceName, "S"]); });
+          if (L.length) { ONL.f1[y] = L; return ["Formel 1 " + y, R.length]; } return ["Formel 1 " + y, 0];
+        } catch (e) { return ["Formel 1 " + y, -1]; } })()));
+      const res = await Promise.all(jobs), sum = {};
+      res.forEach(([l, n]) => { sum[l] = sum[l] || {n: 0, err: 0}; if (n < 0) sum[l].err++; else sum[l].n += n; });
+      const ok = Object.entries(sum).filter(([, v]) => v.n > 0).map(([l, v]) => l + " " + v.n);
+      const weg = Object.entries(sum).filter(([, v]) => !v.n && v.err).map(([l]) => l);
+      if (ok.length) { ONL.tsSport = Date.now(); msg.push("Sport: " + ok.join(", ") + " ✓"); }
+      if (weg.length) fehler.push(weg.join(", "));
+      const leer = Object.entries(sum).filter(([, v]) => !v.n && !v.err).map(([l]) => l);
+      if (leer.length) msg.push("noch keine Termine: " + leer.join(", "));
+    }
+  } finally { onlLaeuft = false; }
+  onlSave(); onlChanged(); render(); if (openDay) fillDay(true);
+  const text = msg.join(" · ") + (fehler.length ? (msg.length ? " · " : "") + "nicht erreichbar: " + fehler.join(", ") + " (eingebaute bzw. zuletzt geholte Daten bleiben)" : "");
+  if (!still) toast(fehler.length && !msg.length ? "Keine Verbindung – alte Daten bleiben." : "Aktualisiert.");
+  return text;
+}
+function onlAuto() {
+  if (setting("set_spauto") !== "Ja" || !navigator.onLine || window.claude) return;
+  const tag = 864e5, jetzt = Date.now(), was = {};
+  if (setting("set_ferien") === "Ja" && jetzt - (ONL.tsFer || 0) > 7 * tag) was.ferien = true;
+  if (sportAn() && jetzt - (ONL.tsSport || 0) > tag && (SP_LIGEN.some(([k]) => spAn(k)) || spAn("tur") || setting("set_sp_f1") !== "Nein")) was.sport = true;
+  if (was.ferien || was.sport) onlAktualisieren(was, true).catch(() => {});
+}
+
+// Einstellungen: Status + Knopf, Handkorrekturen
+let korY = null;
+function onlHtml() {
+  const st = (ts, l) => `<div><span>${l}</span><b>${ts ? new Date(ts).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "noch nie"}</b></div>`;
+  return `<div id="onlBox"><p class="note" style="margin:0 0 8px">Holt Schulferien, Feiertage und Sporttermine aus freien Quellen (OpenHolidays, OpenLigaDB, Jolpica-F1). Ohne Internet gelten die eingebauten bzw. zuletzt geholten Daten. <b>Deine Handkorrekturen unten haben immer Vorrang.</b></p>
+    <div class="onlst">${st(ONL.tsFer, "Schulferien")}${st(ONL.tsFt, "Feiertage geprüft")}${st(ONL.tsSport, "Sport")}</div>
+    <button class="btn" id="onlGo" style="width:100%;margin-top:8px">🔄 Jetzt aktualisieren</button><p class="note" id="onlMsg" aria-live="polite"></p></div>`;
+}
+function korrHtml() {
+  const y = korY || cur.y, bl = LAENDER[setting("set_bl")] || "RP", k = korrR();
+  const fer = ferienListe(bl).filter(x => x.von.getFullYear() === y || x.bis.getFullYear() === y);
+  const ft = Object.entries(feiertage(y, bl)).sort((a, b) => a[0] < b[0] ? -1 : 1), ftBas = Object.assign({}, _ftBasis(y, bl), ((ONL.ft || {})[bl]) || {});
+  const ferAus = (k.ferAus || []).filter(x => +x.slice(0, 4) === y), ftAus = (k.ftAus || []).filter(x => +x.slice(0, 4) === y);
+  const sp = (k.sp || []).map((x, i) => ({...x, i})).filter(x => +x.d.slice(0, 4) === y).sort((a, b) => a.d < b.d ? -1 : 1);
+  const dm = d => pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + ".";
+  return `<div class="kory"><button class="btn small" data-ko="y-">‹</button><b>${y}</b><button class="btn small" data-ko="y+">›</button></div>
+  <h5 class="kh">Schulferien ${esc(setting("set_bl"))}${setting("set_ferien") === "Ja" ? "" : " <small>(Anzeige aus – ⚙︎ → Urlaub)</small>"}</h5>
+  <ul class="kl">${fer.map(x => `<li><span>${dm(x.von)}–${dm(x.bis)} ${esc(x.name)} <small>${x.src}</small></span><button data-ko="${x.src === "von Hand" ? "ferDel" : "ferAus"}" data-v="${x.src === "von Hand" ? x.hi : iso(x.von) + "|" + esc(x.name)}" aria-label="entfernen">✕</button></li>`).join("") || "<li><em>keine</em></li>"}
+  ${ferAus.map(x => `<li class="aus"><span>${datDe(x.split("|")[0])} ${esc(x.split("|")[1])} <small>ausgeblendet</small></span><button data-ko="ferEin" data-v="${esc(x)}">zeigen</button></li>`).join("")}</ul>
+  <div class="kadd"><input type="date" id="koFv" aria-label="von"><input type="date" id="koFb" aria-label="bis"><input type="text" id="koFn" placeholder="Name, z. B. Herbstferien"><button class="btn small" data-ko="ferAdd">+ Ferien</button></div>
+  <h5 class="kh">Feiertage ${esc(setting("set_bl"))} <small>(zählen fürs Soll)</small></h5>
+  <ul class="kl">${ft.map(([d, n]) => `<li><span>${datDe(d).slice(0, 6)} ${esc(n)} <small>${k.ft && k.ft[d] ? "von Hand" : _ftBasis(y, bl)[d] ? "" : "online"}</small></span><button data-ko="${k.ft && k.ft[d] && !_ftBasis(y, bl)[d] ? "ftDel" : "ftAus"}" data-v="${d}" aria-label="kein Feiertag">✕</button></li>`).join("")}
+  ${ftAus.map(d => `<li class="aus"><span>${datDe(d).slice(0, 6)} ${esc(ftBas[d] || "")} <small>kein Feiertag (von Hand)</small></span><button data-ko="ftEin" data-v="${d}">zurück</button></li>`).join("")}</ul>
+  <div class="kadd"><input type="date" id="koTd" aria-label="Datum"><input type="text" id="koTn" placeholder="Name, z. B. Friedensfest"><button class="btn small" data-ko="ftAdd">+ Feiertag</button></div>
+  <h5 class="kh">Eigene Sport-Termine</h5>
+  <ul class="kl">${sp.map(x => `<li><span>${datDe(x.d).slice(0, 6)} ${esc(x.t)}</span><button data-ko="spDel" data-v="${x.i}" aria-label="löschen">✕</button></li>`).join("") || "<li><em>keine</em></li>"}</ul>
+  <div class="kadd"><input type="date" id="koSd" aria-label="Datum"><input type="text" id="koSt" placeholder="z. B. Bayern – Mainz 18:30"><button class="btn small" data-ko="spAdd">+ Termin</button></div>`;
+}
+function korrNeu() { const b = $("korrBox"); if (b) b.innerHTML = korrHtml(); render(); }
+$("setBody").addEventListener("click", async e => {
+  if (e.target.id === "onlGo") {
+    const b = e.target; b.disabled = true; b.textContent = "⏳ Wird geholt …";
+    const t = await onlAktualisieren({ferien: true, ft: true, sport: true}, true);
+    b.disabled = false; b.textContent = "🔄 Jetzt aktualisieren";
+    const box = $("onlBox"); if (box) { box.outerHTML = onlHtml(); $("onlMsg").textContent = t || "Läuft schon …"; }
+    korrNeu(); return;
+  }
+  const k = e.target.closest("[data-ko]"); if (!k) return;
+  const a = k.dataset.ko, v = k.dataset.v, y = korY || cur.y;
+  if (a === "y-" || a === "y+") { korY = y + (a === "y+" ? 1 : -1); korrNeu(); return; }
+  if (a === "ferAus") korrW(o => { o.ferAus = (o.ferAus || []).concat(v); });
+  else if (a === "ferEin") korrW(o => { o.ferAus = (o.ferAus || []).filter(x => x !== v); });
+  else if (a === "ferDel") korrW(o => { o.fer = (o.fer || []).filter((x, i) => i !== +v); });
+  else if (a === "ferAdd") { const fv = $("koFv").value, fb = $("koFb").value || fv; if (!fv || fb < fv) { toast("Bitte Von- und Bis-Datum eingeben."); return; } korrW(o => { o.fer = (o.fer || []).concat({v: fv, b: fb, n: $("koFn").value.trim() || "Ferien"}); }); }
+  else if (a === "ftAus") confirmDlg("Diesen Tag nicht mehr als Feiertag zählen? Das ändert das Soll.", "Kein Feiertag", () => { korrW(o => { o.ftAus = (o.ftAus || []).concat(v); if (o.ft) delete o.ft[v]; }); korrNeu(); });
+  else if (a === "ftEin") korrW(o => { o.ftAus = (o.ftAus || []).filter(x => x !== v); });
+  else if (a === "ftDel") korrW(o => { delete o.ft[v]; });
+  else if (a === "ftAdd") { const d = $("koTd").value; if (!d) { toast("Bitte ein Datum eingeben."); return; } korrW(o => { o.ft = Object.assign({}, o.ft, {[d]: $("koTn").value.trim() || "Feiertag"}); o.ftAus = (o.ftAus || []).filter(x => x !== d); }); }
+  else if (a === "spAdd") { const d = $("koSd").value, t = $("koSt").value.trim(); if (!d || !t) { toast("Bitte Datum und Text eingeben."); return; } korrW(o => { o.sp = (o.sp || []).concat({d, t}); }); }
+  else if (a === "spDel") korrW(o => { o.sp = (o.sp || []).filter((x, i) => i !== +v); });
+  else return;
+  korrNeu();
+});
 
 // ---------- Hilfen
 let tt;
@@ -2376,6 +2609,7 @@ document.addEventListener("keydown", e => {
 
 render();
 connectDb();
+setTimeout(onlAuto, 1500);
 (async () => { try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch (e) {} })();
 if ("serviceWorker" in navigator && !window.claude) { try { navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => r.update()).catch(() => {}); } catch (e) {} }
 }
