@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.38";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Kalender direkt öffnen (iPhone)";
+const APP_VERSION = "Version 1.39";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Dienstvorlagen, Ampel, Hinweise, Vorjahresvergleich";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -616,18 +616,22 @@ function render() {
   $("kCarry").textContent = "Monat " + deS(S.saldo) + " · Übertrag " + deS(carry.ue);
   $("kSoll").textContent = de(S.soll); $("kIst").textContent = de(S.ist);
   const ks = $("kSaldo"); ks.textContent = deS(S.saldo); ks.className = S.saldo > 0.004 ? "pos" : S.saldo < -0.004 ? "neg" : "";
-  $("kChips").innerHTML = [
-    "Nacht " + de(S.nacht) + " Std.", "DuZ " + de(S.duz) + " €", "Tagegeld " + de(S.tg) + " € (" + S.tgTage + " T.)",
-    `<span class="${S.paare >= S.set.paare ? "ok" : "bad"}" style="font-weight:700">Dienstpaare ${S.paare} von ${S.set.paare}${S.paare >= S.set.paare ? " ✔" : ""}</span>`,
-    "Zulagen " + de(S.gesamt) + " € brutto · " + de(S.st.netto) + " € netto",
-    (() => { const F = fMonat(cur.y, cur.m), b = fBilanz(cur.y, cur.m); return `<span class="${Math.abs(b) < 1e-9 ? "ok" : "warn"}">${(setting("set_fwe") === "Sa und So" ? "Wochenende" : "Wochenende/Feiertag")} ${F.we} : F-Tage ${F.f} · ${esc(fText(b))}</span>`; })()
-  ].map(x => x.startsWith("<span") ? x : "<span>" + esc(x) + "</span>").join("");
+  { const yrA = calcYear(cur.y, 0, cur.m), fb = fBilanz(cur.y, cur.m), vj = vorjahrRest(yrA, cur.m), pOk = S.paare >= S.set.paare;
+    const tile = (st, ic, l, v, sub) => `<div class="amp ${st}"><span class="lbl"><i aria-hidden="true">${ic}</i>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    $("kChips").innerHTML = `<div class="ampel">` +
+      tile(pOk ? "g" : "r", pOk ? "✔" : "✕", "Dienstpaare", S.paare + " von " + S.set.paare, pOk ? "erfüllt" : "noch " + (S.set.paare - S.paare) + " fehlen") +
+      tile(vj > 0 && cur.m >= 9 ? "y" : "g", vj > 0 && cur.m >= 9 ? "!" : "✔", "Resturlaub", esc(tg(yrA.rest)), vj > 0 && cur.m >= 9 ? nf(vj) + " aus " + (cur.y - 1) + " verfallen 31.12." : yrA.restZu ? "davon Zusatz " + nf(yrA.restZu) : "") +
+      tile(Math.abs(fb) < 1e-9 ? "g" : "y", Math.abs(fb) < 1e-9 ? "✔" : "!", setting("set_fwe") === "Sa und So" ? "F-Tage" : "F-Tage", Math.abs(fb) < 1e-9 ? "ausgeglichen" : (fb > 0 ? nf(fb) + " offen" : nf(-fb) + " zu viel"), "WE/Feiertag " + fMonat(cur.y, cur.m).we + " : F " + fMonat(cur.y, cur.m).f) +
+      tile("n", "€", "Zulagen", de(S.gesamt) + " €", "netto " + de(S.st.netto) + " €") +
+      `</div><p class="ampx">Nacht ${de(S.nacht)} Std. · DuZ ${de(S.duz)} € · Tagegeld ${de(S.tg)} € (${S.tgTage} T.)</p>`;
+    const H2 = hinweise(yrA, vj); $("hinw").hidden = !H2.length;
+    if (H2.length) { $("hinwN").textContent = H2.length; $("hinwL").innerHTML = H2.map(x => `<li>${x}</li>`).join(""); }
+  }
   const yr = calcYear(cur.y, 0, cur.m);
   const rows = [["Überstunden", carry.ue, S.ueber, "ue", deS], ["Nachtstd. (Zulage)", carry.nvor, S.nUeb, "nvor", de], ["Zusatzurlaub (Std.)", carry.zuvor, S.zuUeb, "zuvor", de]];
   $("uebT").innerHTML = `<span></span><span class="h">aus ${cur.m === 1 ? "Vorjahr" : MONATE_ANZ[cur.m - 2]}</span><span></span><span class="h">in ${MONATE_ANZ[cur.m % 12]}</span>` +
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
-  $("uebF").innerHTML = `<span>Resturlaub: <b>${tg(yr.rest)}</b>${yr.restZu ? " (davon Zusatz " + nf(yr.restZu) + ")" : ""}</span><span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span>` +
-    `<span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span><span>Termine offen: <b>${yr.tmOffen}</b></span><span>F-Tage offen: <b>${nf(fBilanz(cur.y, cur.m))}</b></span>`;
+  $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "";
@@ -666,6 +670,16 @@ function render() {
   }
   $("list").innerHTML = html;
   $("sync").textContent = syncNote;
+}
+// Resturlaub aus dem Vorjahr, der bis Monat m noch nicht genommen ist (älterer Urlaub zuerst) – verfällt 31.12. (§ 7 EUrlV: 12 Monate nach Ende des Urlaubsjahres)
+function vorjahrRest(Y, m) { let r = Y.yi.rest || 0; for (let i = 0; i < m && i < Y.konto.length; i++) { const k = Y.konto[i]; if (k.manEr) r = Math.min(r, k.erStart); r -= k.ausEr; } return Math.max(0, r); }
+function hinweise(Y, vj) {
+  const L = [], heute = new Date(), mBis = cur.y < heute.getFullYear() ? 12 : cur.m;
+  const tmH = Y.tm.filter(t => t.soll && t.done < Math.floor(t.soll * mBis / 12)).map(t => `${esc(t.n === "Einsatztraining" ? "ETR" : t.n)} ${t.done}/${nf(t.soll)}`);
+  if (tmH.length) L.push(`<b>Termine im Rückstand:</b> ${tmH.join(", ")}${mBis < 12 ? " (gemessen am Stand " + MONATE_ANZ[mBis - 1] + ")" : ""}.`);
+  const fb = fBilanz(cur.y, cur.m); if (fb > 0) L.push(`<b>F-Tage:</b> ${fText(fb)} (Wochenend-/Feiertagsdienste ohne F-Tag).`);
+  if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
+  return L;
 }
 function artName(a) { const x = ARTEN.find(z => z[0] === a); return x ? x[1].replace(/­/g, "") : a; }
 function tagCls(a) { return a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : (a === "DA" || a === "F" || a === "Freizeitausgleich") ? "f" : ""; }
@@ -791,7 +805,7 @@ function fillDay(keepInputs) {
   });
   $("mid1").textContent = m.join(" "); $("mid1").className = "note" + (m.some(x => x.includes("fehlt")) ? " warn" : "");
   // Gespeicherte Dienstzeiten (für alle Monate, nach Uhrzeit sortiert; lange drücken = löschen)
-  $("presets").innerHTML = zeitenListe().map(x => `<button data-p="${esc(x)}">${esc(x)}</button>`).join("");
+  $("presets").innerHTML = zeitenListe().sort((a, b) => (vorlage(a).n ? 0 : 1) - (vorlage(b).n ? 0 : 1)).map(x => { const v = vorlage(x); return `<button data-p="${esc(x)}"${v.n ? ' class="vn"' : ""}>${v.n ? `<b>${esc(v.n)}</b> ` : ""}${esc(x)}${v.art ? " · " + esc(v.art) : ""}</button>`; }).join("");
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
   const mk = (v, on) => on ? v + (ov && ov.fest ? " (fest)" : " ✎") : v;
@@ -815,6 +829,25 @@ function zeitenListe() {
   }
   return z.slice().sort();
 }
+function vorlage(k) { const z = state.settings._zinfo; return (z && typeof z === "object" && z[k]) || {}; }
+const VORL_ART = [["", "wie Tag"], ["Dienst", "Dienst"], ["AD", "AD"], ["B", "B (Büro)"], ["Mobiles Arbeiten", "Mobil"]], VORL_P = [["", "wie Tag"], ["0", "keine"], ["30", "30 Min."], ["45", "45 Min."]];
+function vorlHtml() {
+  const L = zeitenListe(), opt = (A, v) => A.map(([k, l]) => `<option value="${esc(k)}"${k === (v || "") ? " selected" : ""}>${esc(l)}</option>`).join("");
+  return `<p class="note" style="margin:0 0 8px">Deine gespeicherten Dienstzeiten. Gib häufigen Diensten einen Namen (z. B. Früh, Nacht) und auf Wunsch Art und Pause – im Tag trägt dann <b>ein Tipp</b> alles auf einmal ein.</p>` +
+    (L.length ? L.map(k => { const v = vorlage(k); return `<div class="vrow"><div class="vt"><b>${esc(k)}</b><button class="btn ghost" data-vdel="${esc(k)}" aria-label="${esc(k)} löschen">✕</button></div>
+      <div class="vf"><input data-vk="${esc(k)}" data-vf="n" value="${esc(v.n || "")}" placeholder="Name, z. B. Früh" autocomplete="off"><select data-vk="${esc(k)}" data-vf="art" aria-label="Art">${opt(VORL_ART, v.art)}</select><select data-vk="${esc(k)}" data-vf="p" aria-label="Pause">${opt(VORL_P, v.p)}</select></div></div>`; }).join("") : `<p class="note">Noch keine Zeiten gespeichert.</p>`) +
+    `<h4 class="fsub" style="margin-top:12px">Neue Vorlage</h4><div class="vf"><input type="time" id="vB" aria-label="Beginn"><input type="time" id="vE" aria-label="Ende"><input id="vN" placeholder="Name" autocomplete="off"></div><button class="btn" id="vAdd" style="width:100%;margin-top:6px">Hinzufügen</button>`;
+}
+function vorlWire() {
+  if (!$("vAdd")) return;
+  $("vAdd").onclick = () => { const b = $("vB").value, e = $("vE").value, n = $("vN").value.trim(); if (!b || !e) { toast("Bitte Beginn und Ende wählen."); return; }
+    zeitMerken(b, e); if (n) vorlSet(b + "–" + e, "n", n); fillSettings(); toast("Vorlage " + (n || b + "–" + e) + " gespeichert."); };
+  document.querySelectorAll("[data-vdel]").forEach(x => x.onclick = () => confirmDlg("Vorlage " + x.dataset.vdel + " löschen? Eingetragene Tage bleiben, wie sie sind.", "Löschen", () => { const k = x.dataset.vdel;
+    state.settings._zeiten = zeitenListe().filter(z => z !== k); if (state.settings._zinfo) delete state.settings._zinfo[k]; state.settingsT = Date.now(); persist("settings"); fillSettings(); }));
+}
+function vorlSet(k, f, v) { const z = Object.assign({}, state.settings._zinfo || {}); const o = Object.assign({}, z[k] || {}); if (v) o[f] = v; else delete o[f];
+  if (Object.keys(o).length) z[k] = o; else delete z[k]; state.settings._zinfo = z; state.settingsT = Date.now(); persist("settings"); }
+$("setBody").addEventListener("change", e => { const i = e.target.closest("[data-vk]"); if (i) vorlSet(i.dataset.vk, i.dataset.vf, i.value.trim()); });
 function zeitMerken(b, e) {
   if (!b || !e) return; const k = b + "–" + e, z = zeitenListe();
   if (!z.includes(k)) { state.settings._zeiten = z.concat(k).sort(); state.settingsT = Date.now(); persist("settings"); }
@@ -839,7 +872,8 @@ function zeitLoeschen(k) {
 $("dBody").addEventListener("click", e => {
   const c = e.target.closest("[data-clr]"); if (c) { $(c.dataset.clr).value = ""; setField(c.dataset.clr, ""); }
   const p = e.target.closest("[data-p]");
-  if (p) { const [b, en] = p.dataset.p.split("–"); const d = dayRec(true); d.b1 = b; d.e1 = en; if (!d.art) d.art = ""; touch(); fillDay(); }
+  if (p) { const [b, en] = p.dataset.p.split("–"), v = vorlage(p.dataset.p); const d = dayRec(true); d.b1 = b; d.e1 = en; if (!d.art) d.art = "";
+    if (v.art && (!d.art || ["Dienst", "AD", "B", "Mobiles Arbeiten"].includes(d.art))) d.art = v.art; if (v.p) d.pause = v.p; touch(); fillDay(); }
 });
 $("plus").addEventListener("input", () => { const d = dayRec(true); d.plus = $("plus").value.trim(); touch(); fillDay(true); });
 function stepPlus(dx) { let v = num($("plus").value); if (isNaN(v)) v = 0; v = Math.round((v + dx) * 100) / 100; $("plus").value = v ? String(v).replace(".", ",") : ""; $("plus").dispatchEvent(new Event("input")); }
@@ -1028,6 +1062,7 @@ const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
   ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle – steht auf allen PDFs", ["name", "amtsbez", "set_gebjahr", "orgeinheit"]],
   ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_pauseanr", "set_pausenacht"]],
+  ["vorl", "📋", "Dienstvorlagen", "Häufige Dienste mit Namen – ein Tipp trägt alles ein", ["@vorl"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Schulferien, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_ferien", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
   ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
   ["zul", "💶", "Zulagen", "DuZ, Zulage wechselnde Zeiten, Tagegeld", ["#DuZ – Dienst zu ungünstigen Zeiten", "set_sf", "set_sa", "set_saab", "set_nacht", "set_sonderab", "set_duzmin", "#Zulage für Dienst zu wechselnden Zeiten", "set_dwzan", "set_dwzsatz", "set_dwzmax", "set_dwzerh", "set_dwzzus", "set_paare", "set_wzmin", "set_wzmax", "set_dwznacht", "set_dwzueb", "#Tagegeld", "set_tgsatz", "set_tgmin", "set_ruest", "set_tgohne"]],
@@ -1051,7 +1086,7 @@ function fillSettings() {
     <p class="note" id="syncSet">${esc(syncNote)}</p><p class="note">App-Stand: ${APP_STAND}</p>`;
   FOLDS.forEach(([id, ic, t, hint, keys]) => {
     let b = "", inG = false;
-    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
+    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@vorl") b += vorlHtml(); else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
@@ -1060,11 +1095,11 @@ function fillSettings() {
   $("verBox").onclick = planTap;
   $("foldAll").onclick = () => $("setBody").querySelectorAll("details.fold").forEach(d => d.open = true);
   $("foldNone").onclick = () => $("setBody").querySelectorAll("details.fold").forEach(d => d.open = false);
-  hzWire();
+  hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
     const keep = {}; ["set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
-    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _planer: state.settings._planer, _plan: state.settings._plan}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _planer: state.settings._planer, _plan: state.settings._plan}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
@@ -1116,6 +1151,31 @@ const VJ = [["ue", "Überstunden aus dem Vorjahr (Std.)", "Minus mit − eingebe
   ["zu1", "Zusatzurlaub-Nachtstd. Übertrag Abs. 1", "„ZU Übertrag Abs. 1“ im Dezember"], ["zu2", "Zusatzurlaub-Nachtstd. Übertrag Abs. 2", "„Übertrag Abs. 2 ins Folgejahr“"],
   ["rest", "Resturlaub aus dem Vorjahr (Tage)", "Erholungsurlaub, ohne Zusatzurlaub"], ["zuvj", "Zusatzurlaub aus dem Vorjahr (Tage)", "im Vorjahr erarbeitet, jetzt nehmbar"],
   ["fvj", "F-Tage offen aus dem Vorjahr", "Wochenenddienste, für die noch kein F-Tag genommen wurde · Minus = zu viel genommen"]];
+function vglHtml(y, Y) {
+  const hat = Object.keys(state.months).some(k => k.startsWith((y - 1) + "-") && Object.keys(state.months[k].days || {}).length);
+  let b = `<details class="sec vgl"${vglOpen ? " open" : ""}><summary><h3 style="margin:0">Vergleich mit ${y - 1}</h3><b class="chev">›</b></summary>`;
+  if (!hat) return b + `<p class="note">Für ${y - 1} sind keine Tage eingetragen, deshalb gibt es noch keinen Vergleich.</p></details>`;
+  const V = calcYear(y - 1), a1 = Y.ms.map(x => x.S.saldo), a0 = V.ms.map(x => x.S.saldo), z1 = Y.ms.map(x => x.S.gesamt), z0 = V.ms.map(x => x.S.gesamt);
+  const sum = A => A.reduce((p, x) => p + x, 0);
+  const leg = `<div class="vleg"><span><i class="c1"></i>${y}</span><span><i class="c0"></i>${y - 1}</span></div>`;
+  b += `<div class="zrow"><span>Überstunden (Monatssalden)</span><b>${deS(sum(a1))} <small style="color:var(--mute);font-weight:500">/ ${deS(sum(a0))}</small></b></div>
+    <div class="zrow"><span>Zulagen brutto</span><b>${de(sum(z1))} € <small style="color:var(--mute);font-weight:500">/ ${de(sum(z0))} €</small></b></div>` + leg +
+    vglChart("Überstunden je Monat (Std.)", a1, a0, y, deS) + vglChart("Zulagen je Monat (€)", z1, z0, y, x => de(x) + " €") +
+    `<p class="note">Balken antippen zeigt die Werte. Die genauen Zahlen für ${y} stehen unten unter „Monate“.</p></details>`;
+  return b;
+}
+let vglOpen = false;
+function vglChart(t, A1, A0, y, f) {
+  const W = 340, Hh = 120, top = 8, bot = 18, mx = Math.max(0.01, ...A1.map(Math.abs), ...A0.map(Math.abs)), neg = [...A1, ...A0].some(v => v < -0.004);
+  const base = neg ? top + (Hh - top - bot) / 2 : Hh - bot, sc = (neg ? (Hh - top - bot) / 2 : Hh - top - bot) / mx, gw = W / 12, bw = Math.min(9, gw / 2 - 3);
+  const bar = (v, x, c) => { const h = Math.max(Math.abs(v) * sc, v ? 1.5 : 0), yy = v >= 0 ? base - h : base; return h ? `<rect class="${c}" x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="${Math.min(3, bw / 2)}"/>` : ""; };
+  let g = "";
+  for (let i = 0; i < 12; i++) { const cx = i * gw + gw / 2, tip = `${MONATE_ANZ[i]}: ${y} ${f(A1[i])} · ${y - 1} ${f(A0[i])}`;
+    g += `<g class="vg" data-tip="${esc(tip)}"><rect x="${(i * gw).toFixed(1)}" y="0" width="${gw.toFixed(1)}" height="${Hh}" fill="transparent"/>${bar(A0[i], cx - bw - 1, "c0")}${bar(A1[i], cx + 1, "c1")}<text x="${cx.toFixed(1)}" y="${Hh - 4}" text-anchor="middle">${MONATE_ANZ[i].slice(0, 1)}</text></g>`; }
+  return `<div class="vch"><div class="vt2">${esc(t)}</div><p class="vtip" aria-live="polite">&nbsp;</p><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(t)}: ${y} gegenüber ${y - 1}"><line x1="0" x2="${W}" y1="${base}" y2="${base}" class="ax"/>${g}</svg></div>`;
+}
+$("jBody").addEventListener("click", e => { const g = e.target.closest(".vg"); if (!g) return; const ch = g.closest(".vch"); ch.querySelector(".vtip").textContent = g.dataset.tip; ch.querySelectorAll(".vg").forEach(x => x.classList.toggle("on", x === g)); });
+$("jBody").addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("vgl")) vglOpen = e.target.open; }, true);
 function fillYear() {
   const y = jY, Y = calcYear(y), yi = Y.yi, inp = state.years[y] || {};
   $("jTitle").innerHTML = "Jahresübersicht " + y;
@@ -1155,6 +1215,7 @@ function fillYear() {
       `<p class="note">Gezählt: Tage mit Uhrzeiten an ${esc(setting("set_fwe"))} (Art Dienst, AD, B oder Mobiles Arbeiten; Krank mit Uhrzeiten, wenn „Krank an geplantem Dienst“ an ist). Einstellen unter ⚙︎ „Stunden“.</p></div>`; }
   h += `<div class="sec"><h3>Termine ${y}</h3>${Y.tm.map(t => `<div style="padding:6px 0"><div class="zrow" style="border:0;padding:0"><span>${t.n === "Einsatztraining" ? "Einsatztraining (ETR)" : t.n}</span><b>${t.done} von ${nf(t.soll)}${t.offen ? " · noch " + t.offen + " offen" : " ✔"}</b></div><div class="prog"><i style="width:${t.soll ? Math.min(100, t.done / t.soll * 100) : 100}%"></i></div><div class="note" style="margin-top:4px">${t.daten.length ? "am " + esc(t.daten.join(", ")) : "noch kein Datum"}</div></div>`).join("")}
     <p class="note">Gezählt wird das Feld „Termin“ an den Tagen.</p></div>`;
+  h += vglHtml(y, Y);
   h += `<div class="sec"><h3>Monate (antippen zum Öffnen)</h3><div class="mrow hd"><span>Monat</span><span>Saldo</span><span>Überst.</span><span>Ü Nacht</span><span>Zulagen €</span></div>` +
     Y.ms.map((x, i) => `<button class="mrow${y === cur.y && i + 1 === cur.m ? " cur" : ""}" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}</span><span>${deS(x.S.saldo)}</span><span>${deS(x.S.ueber)}</span><span>${de(x.S.nUeb)}</span><span>${de(x.S.gesamt)}</span></button>`).join("") + `</div>
     <button class="btn pri" id="yPdf" style="width:100%">Jahresübersicht als PDF</button>`;
@@ -1427,7 +1488,7 @@ function planTap() {
 }
 
 // ---------- Kalenderdatei (.ics) für den iPhone-Kalender – Dienste mit Uhrzeiten, Abwesenheiten, Termine
-const CAL_OPT = [["d", "Dienste mit Uhrzeit", "auch AD, Büro, Mobiles Arbeiten"], ["u", "Urlaub", "auch Sonderurlaub"], ["da", "DA", ""], ["f", "F-Tage", "auch Freizeitausgleich"], ["k", "Krank", ""], ["t", "Termine", "Sport, Schießen usw."]];
+const CAL_OPT = [["d", "Dienste", "mit Uhrzeit"], ["u", "Urlaub", "auch Sonderurlaub"], ["da", "DA", ""], ["f", "F-Tage", "auch Freizeitausgl."], ["k", "Krank", ""], ["t", "Termine", "Sport, Schießen …"]];
 function calOpt() { const o = state.settings._calopt; const r = {}; CAL_OPT.forEach(([k]) => r[k] = !(o && o[k] === false)); return r; }
 const artGruppe = a => a === "Urlaub" || a === "Sonderurlaub" ? "u" : a === "Krank" ? "k" : a === "DA" ? "da" : a === "F" || a === "Freizeitausgleich" ? "f" : "";
 function icsText(von, bis, opt) { // von/bis: {y, m}
@@ -1486,21 +1547,10 @@ $("calGo").onclick = () => {
   const r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
   $("calDlg").classList.remove("open"); calZeigen(r);
 };
-$("calShare").onclick = () => {
-  const o = calOpt(), r = makeIcs(cur.y, cur.m, o); if (!r.n) { toast("In diesem Monat gibt es dafür keine Einträge."); return; }
-  $("calDlg").classList.remove("open"); deliver(r.blob, r.name, "Dienstkalender " + MONATE_ANZ[cur.m - 1] + " " + cur.y);
-};
 $("calBtn2").onclick = calOpen;
-// iPhone/iPad: Kalenderdatei direkt öffnen (zeigt die Kalender-Vorschau mit „Alle hinzufügen“); sonst Teilen-Menü/Download
-const istIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-async function calZeigen(r) {
-  if (istIOS()) {
-    try { const txt = await r.blob.text(), a = document.createElement("a");
-      a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(txt); a.target = "_blank"; a.rel = "noopener";
-      document.body.appendChild(a); a.click(); a.remove(); return; } catch (e) {}
-  }
-  deliver(r.blob, r.name, "Dienstkalender");
-}
+// Kalenderdatei weitergeben. iPhone: Web-Apps dürfen nicht direkt in den Kalender schreiben (data:/blob:-Links blockt iOS) –
+// zuverlässig ist: Teilen-Menü → Mail an sich selbst → Anhang antippen → „Alle hinzufügen“.
+function calZeigen(r) { deliver(r.blob, r.name, "Dienstkalender"); }
 
 // PDF-Knopf: alle PDFs an einer Stelle (Monat wählbar)
 let pY = cur.y, pM = cur.m;
@@ -1520,7 +1570,7 @@ function fillPdf() {
     `<div class="phd">iPhone-Kalender</div>` +
     it("icsm", "📅", "Kalenderdatei " + MONATE_ANZ[m - 1] + " " + y, "Dienste mit Uhrzeit, Urlaub, Krank, DA, F, Termine", "light-dark(#c0392b,#ff7b6b)") +
     it("icsj", "📅", "Kalenderdatei Jahr " + y, "alle Einträge des Jahres auf einmal", "light-dark(#c0392b,#ff7b6b)") +
-    `<p class="note" style="margin:2px 2px 0">Auf dem iPhone öffnet sich die Kalender-Vorschau: „Alle hinzufügen“ tippen. Klappt das nicht, im Monat über „📅 Monat in den Kalender übernehmen“ → „Per Mail/Datei“ an dich selbst mailen und den Anhang antippen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage. Was drin ist, stellst du über das 📅-Symbol unten ein.</p>`;
+    `<p class="note" style="margin:2px 2px 0">iPhone: im Teilen-Menü „Mail“ an dich selbst, dann in der Mail den Anhang antippen und „Alle hinzufügen“. Nochmal übernehmen ersetzt die Einträge der gleichen Tage. Was drin ist, stellst du über das 📅-Symbol unten ein.</p>`;
 }
 $("pBody").addEventListener("click", e => {
   const b = e.target.closest("[data-pdf]"); if (!b) return;
@@ -2124,7 +2174,7 @@ function makeZuPdf(y) {
   const fn = "Zusatzurlaub " + y + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
-window.__az = {calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+window.__az = {hinweise, vorjahrRest, vglHtml, calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Hilfen
 let tt;
