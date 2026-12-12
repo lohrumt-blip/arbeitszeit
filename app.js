@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.53";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, Jubiläums-Sonderurlaub im Resturlaub enthalten";
+const APP_VERSION = "Version 1.54";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, DA im Urlaubsplaner mit Überstunden-Vorschau";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -635,7 +635,7 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
-  heuteKarte();
+  heuteKarte(); urlaubKarte();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
@@ -670,7 +670,8 @@ function render() {
     const sal = out[p + "saldo"];
     const isToday = today.getFullYear() === cur.y && today.getMonth() + 1 === cur.m && today.getDate() === t;
     const fe = ferienTag(cur.y, cur.m, t), feT = fe ? (fe.erster ? "ab hier " + fe.name : fe.letzter ? fe.name + " bis hier" : fe.name) : "";
-    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
+    const abK = art === "Urlaub" || art === "Sonderurlaub" ? " ab ab-u" : art === "DA" ? " ab ab-da" : art === "F" || art === "Freizeitausgleich" ? " ab ab-f" : "";
+    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${abK}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
       <div class="d"><b>${t}</b><span>${esc(out[p + "tag"])}</span></div>
       <div class="m"><div class="${cls}">${esc(main)}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}</div>
       <div class="r">${out[p + "netto"] ? `<b>${out[p + "netto"]}</b>` : ""}${sal ? `<span class="${sal[0] === "+" ? "pos" : "neg"}">${sal.replace("-", "−")}</span>` : ""}</div>
@@ -1525,7 +1526,43 @@ function planLeiste(r, set) {
   }
   return `<div class="hs tl">${h}</div>`;
 }
-let plY = cur.y, plM = cur.m, plView = "monat", plFilter = "alle", plData = null;
+let plY = cur.y, plM = cur.m, plView = "monat", plFilter = "alle", plData = null, plArt = "Urlaub";
+// Stunden je DA-Tag (⚙︎ „Abzug bei DA“, leer = Regelzeit) und Überstunden-Verlauf mit geplanten DA
+// Startseite: Tage bis zum nächsten Urlaub + alle Urlaubsblöcke des Jahres (aufklappbar)
+function urlaubBloecke(y) {
+  const L = []; let b = null;
+  for (let d = new Date(y, 0, 1); d.getFullYear() === y; d.setDate(d.getDate() + 1)) {
+    const r = (monthData(y, d.getMonth() + 1).days || {})[d.getDate()], u = r && r.art === "Urlaub", fr = frei(d, calcMonth(y, d.getMonth() + 1).S.set);
+    if (u) { if (b) { b.bis = new Date(d); b.n++; } else b = {von: new Date(d), bis: new Date(d), n: 1}; }
+    else if (b && !fr) { L.push(b); b = null; }
+  }
+  if (b) L.push(b); return L;
+}
+$("konto").addEventListener("click", e => { const k = e.target.closest("[data-urlt]"); if (!k) return; e.stopPropagation(); e.preventDefault(); const box = $("urlx"), auf = !box.classList.contains("auf"); box.classList.toggle("auf", auf); k.setAttribute("aria-expanded", auf); }, true);
+function urlaubKarte() {
+  if (!$("urlx")) return;
+  const heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const alle = [heute.getFullYear(), heute.getFullYear() + 1].flatMap(urlaubBloecke), jetzt = alle.find(b => b.von <= heute && b.bis >= heute), naechst = alle.find(b => b.von > heute);
+  $("urlS").innerHTML = jetzt ? `☀ Du hast Urlaub – bis ${kurzDat(jetzt.bis)}` : naechst ? (() => { const t = Math.round((naechst.von - heute) / 864e5); return `☀ Nächster Urlaub in ${t} ${t === 1 ? "Tag" : "Tagen"} · ab ${kurzDat(naechst.von)}`; })() : "☀ Noch kein Urlaub geplant";
+  const B = urlaubBloecke(cur.y), summe = B.reduce((a, b) => a + b.n, 0);
+  $("urlL").innerHTML = B.length ? `<span class="zrow" style="font-weight:700"><span>Urlaub ${cur.y}</span><span>${summe} ${summe === 1 ? "Tag" : "Tage"}</span></span>` + B.map(b => `<span class="zrow${b.bis < heute ? " vorbei" : ""}"><span>${kurzDat(b.von)}${+b.bis !== +b.von ? " – " + kurzDat(b.bis) : ""}</span><b>${b.n} ${b.n === 1 ? "Tag" : "Tage"}</b></span>`).join("") : `<span class="note" style="display:block">In ${cur.y} ist noch kein Urlaub eingetragen.</span>`;
+}
+function daStd(y) { const s = calcMonth(y, 1).S.set; return isNaN(s.abzugDA) ? s.regel : s.abzugDA; }
+function daVerlauf(y) {
+  return MONATE_ANZ.map((n, i) => { const m = i + 1, md = monthData(y, m), tage = Object.values(md.days || {}).filter(r => r && r.art === "DA").length, S = calcMonth(y, m).S;
+    return {m, n, da: tage, std: tage * daStd(y), ende: S.ueber}; });
+}
+function daHtml(y, nurMonat) {
+  const V = daVerlauf(y), h0 = new Date(), jetztM = h0.getFullYear() === y ? h0.getMonth() + 1 : h0.getFullYear() > y ? 12 : 0;
+  const jetzt = jetztM ? V[jetztM - 1].ende : (calcMonth(y, 1).carry || {}).ue;
+  const zeile = v => { const neg = v.ende < -0.004; return `<div class="zrow${v.m === plM && !nurMonat ? " dan" : ""}"><span>${v.n}${v.da ? ` <small class="dak">${v.da} DA · −${de(v.std)} Std.</small>` : ""}</span><b class="${neg ? "neg" : "pos"}">${deS(v.ende)}${neg && v.da ? ` <small>fehlen ${de(-v.ende)}</small>` : ""}</b></div>`; };
+  if (nurMonat) { const v = V[plM - 1]; if (!v.da && v.ende >= -0.004) return ""; return `<div class="sec dabox"><b>DA im ${v.n}: ${v.da} ${v.da === 1 ? "Tag" : "Tage"} (−${de(v.std)} Std.)</b><br>Überstunden Ende ${v.n}: <b class="${v.ende < -0.004 ? "neg" : "pos"}">${deS(v.ende)} Std.</b>${v.ende < -0.004 ? ` · <b class="neg">bis dahin fehlen noch ${de(-v.ende)} Std.</b>` : " · reicht ✓"}</div>`; }
+  if (!V.some(v => v.da)) return `<div class="sec"><h3 style="margin:0 0 4px;font-size:16px">Überstunden und DA ${y}</h3><p class="note" style="margin:0">Noch kein DA geplant. In der Monatsansicht oben „DA“ wählen und Arbeitstage antippen.</p></div>`;
+  const erst = V.find(v => v.da && v.ende < -0.004);
+  return `<div class="sec"><h3 style="margin:0 0 4px;font-size:16px">Überstunden und DA ${y}</h3>
+    <p class="note" style="margin:0 0 6px">${jetztM ? `Stand jetzt (Ende ${MONATE_ANZ[jetztM - 1]}): <b>${deS(jetzt)} Std.</b> · ` : `Übertrag aus ${y - 1}: <b>${deS(jetzt || 0)} Std.</b> · `}1 DA = ${de(daStd(y))} Std.${erst ? ` · <b class="neg">Im ${erst.n} reicht es noch nicht.</b>` : " · <b class=\"pos\">Alle geplanten DA sind gedeckt ✓</b>"}</p>
+    ${V.map(zeile).join("")}<p class="note" style="margin:6px 0 0">Überstunden am Monatsende, geplante DA schon abgezogen. Künftige Tage ohne Eintrag zählen mit ±0.</p></div>`;
+}
 const plFak = r => (Math.round(r * 10) / 10).toLocaleString("de-DE", {maximumFractionDigits: 1});
 function planKarte({r, key, st, j}, set, mitLeiste) {
   const on = !!j.g;
@@ -1546,6 +1583,8 @@ function planZelle(d, set, vor, vorG) {
   const rec = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()], wd = d.getDay(), fr = frei(d, set), ft = fr && wd !== 0 && wd !== 6, iso = isoD(d);
   let c = wd === 6 ? "sa" : wd === 0 ? "so" : ft ? "ft" : "", mk = "";
   if (rec && rec.art === "Urlaub") { c += " ur"; mk = "U"; }
+  else if (rec && rec.art === "DA" && !(rec.b1 || rec.b2)) { c += " da"; mk = "DA"; }
+  else if (rec && (rec.art === "F" || rec.art === "Freizeitausgleich") && !(rec.b1 || rec.b2)) { c += " fx"; mk = rec.art === "F" ? "F" : "FA"; }
   else if (hatEintrag(rec)) { c += " be"; mk = rec.art && rec.art !== "Dienst" ? String(rec.art).slice(0, 2) : (rec.b1 || rec.b2 ? "D" : "•"); }
   else if (vorG.has(iso)) { c += " vo"; mk = "U?"; }
   else if (vor.has(iso)) { c += " vs"; }
@@ -1570,44 +1609,44 @@ function fillPlan() {
   const gepl = items.filter(x => x.j.g), sumU = gepl.reduce((a, x) => a + x.r.k, 0), sumF = gepl.reduce((a, x) => a + x.r.L, 0);
   const vor = new Set(), vorG = new Set(); items.forEach(x => x.r.urlaub.forEach(d => { if (x.r.r >= 3) vor.add(isoD(d)); if (x.j.g) vorG.add(isoD(d)); }));
   const FT = Object.entries(feiertage(y, set.bl)).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([iso, n]) => { const [Y, Mo, D] = iso.split("-").map(Number); return [new Date(Y, Mo - 1, D), n]; });
-  const leg = `<p class="note pleg"><span class="lg ft"></span>Feiertag <span class="lg sa"></span>Sa <span class="lg so"></span>So <span class="lg ur"></span>Urlaub <span class="lg vo"></span>gemerkter Vorschlag <span class="lg vs"></span>lohnender Brückentag (ab Faktor 3) · <b>D</b> = Dienst</p>`;
+  const leg = `<div class="ibx" style="margin-top:6px">Farben <button class="ib" data-ib aria-label="Legende">i</button><p class="note pleg inf"><span class="lg ft"></span>Feiertag <span class="lg sa"></span>Sa <span class="lg so"></span>So <span class="lg ur"></span>Urlaub <span class="lg da"></span>DA <span class="lg fx"></span>F-Tag <span class="lg vo"></span>gemerkter Vorschlag <span class="lg vs"></span>lohnender Brückentag (ab Faktor 3) · <b>D</b> = Dienst · Antippen eines Arbeitstags trägt Urlaub bzw. DA ein, nochmal antippen nimmt es wieder weg. Belegte Tage (Dienst) bitte im Monat ändern.</p></div>`;
   let h = `<div class="pltab">${[["monat", "Monat"], ["jahr", "Jahresübersicht"], ["liste", "Alle Vorschläge"]].map(([k, l]) => `<button data-plv="${k}" class="${plView === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="sec plsum"><span>Geplant ${y}: <b>${sumU} Urlaubstage</b> für <b>${sumF} Tage frei</b></span>${rest !== null && !isNaN(rest) ? `<span>Resturlaub: <b>${tg(rest)}</b></span>` : ""}</div>`;
   if (plView === "monat") {
     const m = plM, ms = new Date(y, m - 1, 1), me = new Date(y, m, 0);
-    h += `<div class="sec">${planMonat(y, m, set, vor, vorG, false)}${leg}<p class="note" style="margin:2px 0 0">Arbeitstag antippen = Urlaub dazu oder wieder weg.</p></div>`;
+    h += `<div class="sec"><div class="plart" role="group" aria-label="Eintragen als"><span>Antippen trägt ein:</span>${["Urlaub", "DA"].map(a => `<button data-plart="${a}" class="${plArt === a ? "on" : ""}" aria-pressed="${plArt === a}">${a === "DA" ? "DA (−" + de(daStd(y)) + " Std.)" : "Urlaub"}</button>`).join("")}</div>${planMonat(y, m, set, vor, vorG, false)}${leg}</div>` + daHtml(y, true);
     const ftM = FT.filter(([d]) => d.getMonth() + 1 === m);
-    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Feiertage im ${MONATE_ANZ[m - 1]}</h3>${ftM.length ? ftM.map(([d, n]) => { const we = d.getDay() === 0 || d.getDay() === 6; return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("") : `<p class="note" style="margin:0">Kein Feiertag in ${esc(blName)}.</p>`}`;
+    const ohneM0 = P.ohne.filter(r => r.bis >= ms && r.von <= me);
+    h += `<details class="sec more"><summary>Feiertage im ${MONATE_ANZ[m - 1]} <small class="dz">${ftM.length}${ohneM0.length ? " · " + ohneM0.length + " langes WE" : ""}</small><b class="chev">›</b></summary>${ftM.length ? ftM.map(([d, n]) => { const we = d.getDay() === 0 || d.getDay() === 6; return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("") : `<p class="note" style="margin:0">Kein Feiertag in ${esc(blName)}.</p>`}`;
     const ohneM = P.ohne.filter(r => r.bis >= ms && r.von <= me);
     if (ohneM.length) h += ohneM.map(r => `<div class="zrow"><span>Langes Wochenende ohne Urlaub</span><b>${kurzDat(r.von)} – ${kurzDat(r.bis)} · ${r.L} Tage</b></div>`).join("");
-    h += `</div>`;
+    h += `</details>`;
     const imM = items.filter(x => x.r.bis >= ms && x.r.von <= me);
-    h += imM.length ? `<h4 class="plh">Vorschläge mit Feiertagen im ${MONATE_ANZ[m - 1]}</h4>` + imM.map(x => planKarte(x, set, false)).join("") : `<p class="note">Keine Brückentag-Vorschläge in diesem Monat.</p>`;
-    h += `<div style="display:flex;gap:8px"><button class="btn" data-plmv="-1" style="flex:1">‹ ${MONATE_ANZ[(m + 10) % 12]}</button><button class="btn" data-plmv="1" style="flex:1">${MONATE_ANZ[m % 12]} ›</button></div>`;
+    h += imM.length ? `<details class="sec more"><summary>Brückentag-Vorschläge <small class="dz">${imM.length}</small><b class="chev">›</b></summary>${imM.map(x => planKarte(x, set, false)).join("")}</details>` : "";
   } else if (plView === "jahr") {
     h += `<div class="yg">${MONATE_ANZ.map((n, i) => { const anz = items.filter(x => x.j.g && x.r.von.getMonth() === i && x.r.von.getFullYear() === y).length, ftn = FT.filter(([d]) => d.getMonth() === i).length;
-      return `<button class="ym" data-plm="${i + 1}"><span class="ymh">${n}${ftn ? `<small>${ftn} FT</small>` : ""}${anz ? `<small class="g">★ ${anz}</small>` : ""}</span>${planMonat(y, i + 1, set, vor, vorG, true)}</button>`; }).join("")}</div>${leg}
-      <p class="note">Monat antippen = Monatsansicht mit Feiertagen und Vorschlägen.</p>`;
-    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Feiertage ${y}</h3>${FT.map(([d, n]) => { const we = d.getDay() === 0 || d.getDay() === 6;
-      return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("")}</div>`;
-    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Meine Notizen ${y}</h3><textarea class="pln" id="plNote" rows="4" placeholder="z. B. Schulferien, Familienurlaub, Absprachen mit Kollegen">${esc(J.n || "")}</textarea></div>
+      return `<button class="ym" data-plm="${i + 1}"><span class="ymh">${n}${ftn ? `<small>${ftn} FT</small>` : ""}${anz ? `<small class="g">★ ${anz}</small>` : ""}</span>${planMonat(y, i + 1, set, vor, vorG, true)}</button>`; }).join("")}</div>${leg}`;
+    h += daHtml(y, false);
+    h += `<details class="sec more"><summary>Feiertage ${y} <small class="dz">${FT.length}</small><b class="chev">›</b></summary>${FT.map(([d, n]) => { const we = d.getDay() === 0 || d.getDay() === 6;
+      return `<div class="zrow"${we ? ' style="color:var(--mute)"' : ""}><span>${kurzDat(d)}</span><span style="text-align:right">${esc(n)}${we ? " (Wochenende)" : ""}</span></div>`; }).join("")}</details>`;
+    h += `<details class="sec more"${J.n ? " open" : ""}><summary>Meine Notizen ${y}<b class="chev">›</b></summary><textarea class="pln" id="plNote" rows="4" placeholder="z. B. Schulferien, Familienurlaub, Absprachen mit Kollegen">${esc(J.n || "")}</textarea></details>
       <button class="btn" id="plPdf" style="width:100%">Als PDF ausgeben</button>`;
   } else {
     const shown = items.filter(x => plFilter === "alle" ? true : plFilter === "gut" ? x.r.r >= 3 : !!x.j.g);
     h += `<div class="chips" id="plF" style="margin:0 0 10px">${[["alle", "Alle"], ["gut", "Lohnend (ab Faktor 3)"], ["gepl", "Nur geplant"]].map(([k, l]) => `<button data-plf="${k}" class="${plFilter === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <p class="note" style="margin:0 2px 10px">Leiste: <b>U?</b> = Vorschlag, <b>U</b> = Urlaub eingetragen, <b>D</b> = Dienst, <b>FT</b> = Feiertag. Arbeitstag antippen = Urlaub dazu oder weg.</p>`;
+      <div class="ibx" style="margin:0 2px 10px">Was bedeuten die Zeichen? <button class="ib" data-ib aria-label="Info">i</button><p class="note inf" style="margin:4px 0 0">Leiste: <b>U?</b> = Vorschlag, <b>U</b> = Urlaub eingetragen, <b>D</b> = Dienst, <b>FT</b> = Feiertag. Arbeitstag antippen = Urlaub dazu oder weg. ☆ = Vorschlag merken.</p></div>`;
     h += shown.length ? shown.map(x => planKarte(x, set, true)).join("") : `<p class="note">${plFilter === "gepl" ? "Noch nichts geplant. Mit ☆ einen Vorschlag merken." : "Keine Vorschläge gefunden."}</p>`;
-    h += `<div class="sec"><h3 style="margin:0 0 6px;font-size:16px">Lange Wochenenden ohne Urlaub</h3>${P.ohne.length ? P.ohne.map(r => `<div class="zrow"><span>${kurzDat(r.von)} – ${kurzDat(r.bis)}<small style="display:block;color:var(--mute)">${esc(planAnlass(r))}</small></span><b>${r.L} Tage</b></div>`).join("") : `<p class="note">keine in ${y}</p>`}</div>`;
+    h += `<details class="sec more"><summary>Lange Wochenenden ohne Urlaub <small class="dz">${P.ohne.length}</small><b class="chev">›</b></summary>${P.ohne.length ? P.ohne.map(r => `<div class="zrow"><span>${kurzDat(r.von)} – ${kurzDat(r.bis)}<small style="display:block;color:var(--mute)">${esc(planAnlass(r))}</small></span><b>${r.L} Tage</b></div>`).join("") : `<p class="note">keine in ${y}</p>`}</details>`;
   }
-  h += `<p class="note" style="margin:10px 2px 0">Feiertage ${esc(blName)}${set.hsfrei ? ", 24./31.12. dienstfrei" : ""}. Nur auf diesem Gerät freigeschaltet.</p>`;
+  h += `<div class="ibx" style="margin:10px 2px 0">Woher kommen die Daten? <button class="ib" data-ib aria-label="Info">i</button><p class="note inf" style="margin:4px 0 0">Feiertage ${esc(blName)}${set.hsfrei ? ", 24./31.12. dienstfrei" : ""} (⚙︎ → Online-Daten). Vorschläge: wenigste Urlaubstage, bester Faktor (freie Tage je Urlaubstag), längster Block. DA-Stunden aus ⚙︎ → Urlaub, DA … → „Abzug bei DA“. Der Urlaubsplaner ist nur auf diesem Gerät freigeschaltet (5× auf die Versionszeile tippen = aus).</p></div>`;
   $("plBody").innerHTML = h;
 }
 function planTagTipp(iso) {
   const [y, m, t] = iso.split("-").map(Number), d = new Date(y, m - 1, t), set = calcMonth(y, m).S.set, md = monthData(y, m, true), rec = md.days[t];
-  if (rec && rec.art === "Urlaub") { delete rec.art; if (!hatEintrag(rec)) delete md.days[t]; toast(kurzDat(d) + " kein Urlaub mehr."); }
+  if (rec && (rec.art === "Urlaub" || (rec.art === "DA" && !(rec.b1 || rec.b2)))) { const war = rec.art; delete rec.art; if (!hatEintrag(rec)) delete md.days[t]; toast(kurzDat(d) + (war === "DA" ? " kein DA mehr." : " kein Urlaub mehr.")); }
   else if (frei(d, set)) { toast(kurzDat(d) + " ist sowieso frei."); return; }
   else if (hatEintrag(rec)) { toast(kurzDat(d) + ": hier steht schon etwas (z. B. Dienst). Bitte im Monat ändern."); return; }
-  else { md.days[t] = Object.assign(rec || {}, {art: "Urlaub"}); toast(kurzDat(d) + " Urlaub eingetragen."); }
+  else { md.days[t] = Object.assign(rec || {}, {art: plArt}); toast(kurzDat(d) + (plArt === "DA" ? " DA eingetragen (−" + de(daStd(y)) + " Std.)." : " Urlaub eingetragen.")); }
   md.t = Date.now(); persist("m-" + mkey(y, m)); const sc = $("plBody").scrollTop; fillPlan(); $("plBody").scrollTop = sc; render();
 }
 function planEintragen(r) {
@@ -1627,6 +1666,7 @@ function planAustragen(r) {
 }
 $("plBody").addEventListener("click", e => {
   const tl = e.target.closest("[data-tld]"); if (tl) { planTagTipp(tl.dataset.tld); return; }
+  const pa = e.target.closest("[data-plart]"); if (pa) { plArt = pa.dataset.plart; const sc = $("plBody").scrollTop; fillPlan(); $("plBody").scrollTop = sc; return; }
   const f = e.target.closest("[data-plf]"); if (f) { plFilter = f.dataset.plf; fillPlan(); return; }
   const v = e.target.closest("[data-plv]"); if (v) { plView = v.dataset.plv; fillPlan(); $("plBody").scrollTop = 0; return; }
   const ym = e.target.closest("[data-plm]"); if (ym) { plM = +ym.dataset.plm; plView = "monat"; fillPlan(); $("plBody").scrollTop = 0; return; }
@@ -2379,7 +2419,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212u"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212v"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
