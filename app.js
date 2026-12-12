@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["DH","DH (Dien
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","dh"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.64";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Neue Art DH (Diensthund) mit frei eintragbaren Stunden";
+const APP_VERSION = "Version 1.65";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · DH-Zeiten auch neben dem Dienst, Schalter DuZ für DH";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -147,7 +147,8 @@ function hundAE() {
   const v = num(setting(setting("set_hundort") === "im Zwinger" ? "set_hundae2" : "set_hundae1")); return isNaN(v) ? 0 : v;
 }
 window.rechneTag = function (d, inp0, set) {
-  const inp = ohneZeiten(inp0);
+  const dhOhne = (inp0.art || "") === "DH" && setting("set_dhzul") !== "Ja";
+  const inp = dhOhne ? Object.assign({}, inp0, {b1: "", e1: "", b2: "", e2: ""}) : ohneZeiten(inp0);
   const r = tagMitExtras(d, inp, set);
   if (isKrPlan(inp0)) {
     const t = d.getDate();
@@ -161,9 +162,17 @@ window.rechneTag = function (d, inp0, set) {
     r.saldo = r.ist - r.soll; r.krPlan = true;
   }
   // 1.64: Art „DH“ (Diensthund, z. B. Tierarzt) = Dienstzeit: Uhrzeiten (netto) und/oder frei eingetragene Stunden, kein Tagegeld
-  if ((inp0.art || "") === "DH") { const o = curOV && curOV[d.getDate()];
-    let h = num((curDays && curDays[d.getDate()] || {}).dh); if (isNaN(h) || h < 0) h = 0; let p = num(inp0.plus); if (isNaN(p)) p = 0;
-    const basis = r.hatZeit ? r.netto : 0; r.dh = basis + h; if (!(o && o.i !== null)) r.ist = basis + h + p; r.saldo = r.ist - r.soll; r.tg = 0; }
+  // 1.65: DH-Stunden gehen an JEDEM Tag ins Ist (z. B. nach dem Dienst mit dem Hund); Schalter set_dhzul (Std. Nein): DH-Uhrzeiten ohne DuZ/Nacht
+  { const o = curOV && curOV[d.getDate()], hand = !!(o && o.i !== null);
+    let h = num((curDays && curDays[d.getDate()] || {}).dh); if (isNaN(h) || h < 0) h = 0;
+    if ((inp0.art || "") === "DH") {
+      let p = num(inp0.plus); if (isNaN(p)) p = 0;
+      let basis = r.hatZeit ? r.netto : 0;
+      if (dhOhne) { basis = 0; [[inp0.b1, inp0.e1], [inp0.b2, inp0.e2]].forEach(([b, e]) => { const x = zeit(b), y = zeit(e); if (!isNaN(x) && !isNaN(y)) basis += (y <= x ? y + 24 : y) - x; });
+        let pz = num(inp0.pause); if (isNaN(pz)) pz = 0; if (basis > 0) basis = Math.max(0, basis - pz / 60); }
+      r.dh = basis + h; if (!hand) r.ist = basis + h + p; r.saldo = r.ist - r.soll; r.tg = 0;
+    } else if (h > 0) { r.dh = h; if (!hand) { r.ist += h; r.saldo = r.ist - r.soll; } }
+  }
   const hh = hundTag(d, inp0, r, set), hx = hundExtra(d);
   if (hh + hx > 0) { r.ist += hh + hx; r.saldo = r.ist - r.soll; r.hund = hh + hx; r.hundX = hx; }
   const sp = sportStd(d); if (sp > 0) { r.ist += sp; r.saldo = r.ist - r.soll; r.sport = sp; }
@@ -677,7 +686,7 @@ function render() {
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (det[t] && det[t].hundUeb) tags.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
     if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
-    if (art === "DH" && det[t] && det[t].dh) tags.push("🐕 DH " + de(det[t].dh) + " Std.");
+    if (det[t] && det[t].dh) tags.push(art === "DH" ? "🐕 DH " + de(det[t].dh) + " Std." : "🐕 + DH " + de(det[t].dh) + " Std.");
     if (isKrPlan(d)) tags.push("Krank: " + krPlanArt() + ", keine Zulagen");
     else if (hasT && ABW_ARTEN.includes(art)) tags.push("Zeiten zählen nicht");
     else if (d.pause && d.pause !== "0") tags.push("Pause " + esc(d.pause));
@@ -876,7 +885,7 @@ function fillDay(keepInputs) {
   chipRow($("dArt"), [["", "– leer"]].concat(ARTEN), d.art || "", "art");
   { const sv = num(d.st); $("dArt").insertAdjacentHTML("beforeend", `<button class="ch${sv > 0 ? " on" : ""}" data-v="__st">Sporttreff${sv > 0 ? " " + nf(sv) + " Std." : " …"}</button>`);
     const hv = num(d.hu); if (hundAn() || hv > 0) $("dArt").insertAdjacentHTML("beforeend", `<button class="ch${hv > 0 ? " on" : ""}" data-v="__hu">Hundeübung${hv > 0 ? " " + nf(hv) + " Std." : " …"}</button>`); }
-  $("dhSec").hidden = d.art !== "DH"; if (!keepInputs) $("dhStd").value = d.dh || "";
+  $("dhSec").hidden = !(d.art === "DH" || num(d.dh) > 0 || hundAn()); if (!keepInputs) $("dhStd").value = d.dh || "";
   chipRow($("dPause"), [["0", "keine"], ["30", "30 Min."], ["45", "45 Min."]], String(d.pause || "0"), "pause");
   chipRow($("dTermin"), TERMINE, d.termin || "", "termin");
   ptFuellen(d);
@@ -1217,7 +1226,7 @@ $("kBody").addEventListener("change", e => {
 const GROUPS = [
   ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde / Beginn des Beamtenverhältnisses", "Für die Dienstjubiläen (25, 40, 50 Jahre) zählt die Dienstzeit, nicht die Behörde – ein Wechsel der Behörde oder Dienststelle unterbricht sie nicht. Am besten den Beginn des Beamtenverhältnisses eintragen.", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
-  ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
+  ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]], ["set_dhzul", "Diensthund (DH): DuZ und Nachtstd.", "Nein = DH-Zeiten zählen nur als Arbeitszeit. Ja = Uhrzeiten bei Art DH zählen auch für DuZ, Nachtstunden und Dienstpaare. Tagegeld gibt es für DH nie.", ["Nein", "Ja"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
   ["Hundewesen", [["set_hund", "Diensthundeführer", "Ja = Pflegezeit und Aufwandsentschädigung werden gerechnet", ["Nein", "Ja"]], ["set_hundort", "Der Hund lebt", "bestimmt die Aufwandsentschädigung", ["zu Hause", "im Zwinger"]], ["set_hundae1", "Aufwandsentschädigung zu Hause (€/Monat)", "Zoll seit 1.1.2025: 200 € · bitte prüfen"], ["set_hundae2", "Aufwandsentschädigung Zwinger (€/Monat)", "Zoll seit 1.1.2025: 162 € · bitte prüfen"], ["set_hundst", "Aufwandsentschädigung ist", "laut Bezügemitteilung", ["steuerfrei", "steuerpflichtig"]], ["set_hundmin", "Pflegezeit als Arbeitszeit (Min. pro Tag)", "z. B. 45 · leer = keine"], ["set_hundtage", "Pflegezeit gutschreiben an", "Diensttage = Tage mit Uhrzeiten · nie bei Urlaub, Krank, DA, F, frei", ["Diensttage", "Mo–Fr (Arbeitstage)", "jeden Tag"]]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
@@ -1252,7 +1261,7 @@ const FOLDS = [
   ["vorl", "📋", "Dienstvorlagen", "Häufige Dienste mit Namen – ein Tipp trägt alles ein", ["@vorl"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Schulferien, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_ferien", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
   ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
-  ["zul", "💶", "Zulagen", "DuZ, Zulage wechselnde Zeiten, Tagegeld", ["#DuZ – Dienst zu ungünstigen Zeiten", "set_sf", "set_sa", "set_saab", "set_nacht", "set_sonderab", "set_duzmin", "#Zulage für Dienst zu wechselnden Zeiten", "set_dwzan", "set_dwzsatz", "set_dwzmax", "set_dwzerh", "set_dwzzus", "set_paare", "set_wzmin", "set_wzmax", "set_dwznacht", "set_dwzueb", "#Tagegeld", "set_tgsatz", "set_tgmin", "set_ruest", "set_tgohne"]],
+  ["zul", "💶", "Zulagen", "DuZ, Zulage wechselnde Zeiten, Tagegeld", ["#DuZ – Dienst zu ungünstigen Zeiten", "set_sf", "set_sa", "set_saab", "set_nacht", "set_sonderab", "set_duzmin", "#Zulage für Dienst zu wechselnden Zeiten", "set_dwzan", "set_dwzsatz", "set_dwzmax", "set_dwzerh", "set_dwzzus", "set_paare", "set_wzmin", "set_wzmax", "set_dwznacht", "set_dwzueb", "#Tagegeld", "set_tgsatz", "set_tgmin", "set_ruest", "set_tgohne", "#Diensthund (DH)", "set_dhzul"]],
   ["ein", "🧾", "Einkommen: Gehalt und Steuer", "Besoldung selbst eintragen, Lohnsteuer, Kirchensteuer", ["#Steuer", "set_stmodus", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_lstref", "set_faktor", "set_stfb", "set_kist", "set_kistland", "set_dwzfrei", "#Nur bei Rechenart Prozent", "set_lst", "set_kistsatz", "set_soli", "#Gehalt (Besoldung)", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz"]],
   ["hund", "🐕", "Hundewesen", "Aufwandsentschädigung, Pflegezeit, Tierarzt", ["set_hund", "set_hundort", "set_hundae1", "set_hundae2", "set_hundst", "set_hundmin", "set_hundtage", "@hz"]],
   ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
@@ -2644,7 +2653,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z7"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212z8"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
