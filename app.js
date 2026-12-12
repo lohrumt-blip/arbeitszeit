@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","B (Büro)"],["Urlaub","Urla
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.50";
-const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · Sport am Tag zum Aufklappen";
+const APP_VERSION = "Version 1.52";
+const APP_STAND = APP_VERSION + " · Stand 12.12.2026 · aufgeräumt, Jubiläums-Sonderurlaub im Urlaubskonto";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -620,7 +620,7 @@ function render() {
     const tile = (st, ic, l, v, sub) => `<div class="amp ${st}"><span class="lbl"><i aria-hidden="true">${ic}</i>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
     $("kChips").innerHTML = `<div class="ampel">` +
       tile(pOk ? "g" : "r", pOk ? "✔" : "✕", "Dienstpaare", S.paare + " von " + S.set.paare, pOk ? "erfüllt" : "noch " + (S.set.paare - S.paare) + " fehlen") +
-      tile(vj > 0 && cur.m >= 9 ? "y" : "g", vj > 0 && cur.m >= 9 ? "!" : "✔", "Resturlaub", esc(tg(yrA.rest)), vj > 0 && cur.m >= 9 ? nf(vj) + " aus " + (cur.y - 1) + " verfallen 31.12." : yrA.restZu ? "davon Zusatz " + nf(yrA.restZu) : "") +
+      tile(vj > 0 && cur.m >= 9 ? "y" : "g", vj > 0 && cur.m >= 9 ? "!" : "✔", "Resturlaub", esc(tg(yrA.rest)), vj > 0 && cur.m >= 9 ? nf(vj) + " aus " + (cur.y - 1) + " verfallen 31.12." : (() => { const s = djSonder(cur.y, cur.m); return s && s.offen ? "+ " + nf(s.offen) + " Sonderurlaub (Jubiläum)" : yrA.restZu ? "davon Zusatz " + nf(yrA.restZu) : ""; })()) +
       tile(Math.abs(fb) < 1e-9 ? "g" : "y", Math.abs(fb) < 1e-9 ? "✔" : "!", setting("set_fwe") === "Sa und So" ? "F-Tage" : "F-Tage", Math.abs(fb) < 1e-9 ? "ausgeglichen" : (fb > 0 ? nf(fb) + " offen" : nf(-fb) + " zu viel"), "WE/Feiertag " + fMonat(cur.y, cur.m).we + " : F " + fMonat(cur.y, cur.m).f) +
       tile("n", "€", "Zulagen", de(S.gesamt) + " €", "netto " + de(S.st.netto) + " €") +
       `</div><p class="ampx">Nacht ${de(S.nacht)} Std. · DuZ ${de(S.duz)} € · Tagegeld ${de(S.tg)} € (${S.tgTage} T.)</p>`;
@@ -654,7 +654,6 @@ function render() {
     else { main = "frei"; cls += " empty"; }
     const tags = [];
     if (art && art !== "Dienst" && hasT) tags.push(`<span class="tag ${tagCls(art)}">${esc(art)}</span>`);
-    else if (art && art !== "Dienst") tags.push(`<span class="tag ${tagCls(art)}">${esc(art)}</span>`);
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
     if (out[p + "feiertag"]) tags.push(esc(out[p + "feiertag"]));
     { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); tags.push(...sportTags(cur.y, cur.m, t)); }
@@ -687,6 +686,7 @@ function hinweise(Y, vj) {
   const L = [], heute = new Date(), mBis = cur.y < heute.getFullYear() ? 12 : cur.m;
   const tmH = Y.tm.filter(t => t.soll && t.done < t.soll).map(t => `${esc(t.n === "Einsatztraining" ? "ETR" : t.n)} noch ${t.offen}`);
   if (tmH.length) L.push(`<b>Termine ${cur.y} offen:</b> ${tmH.join(", ")} – Einzelheiten unten.`);
+  { const s = djSonder(cur.y, cur.m); if (s && s.offen) L.push(`<b>🎉 Sonderurlaub Dienstjubiläum:</b> ${nf(s.offen)} Tag offen (seit ${pad2(s.d.getDate())}.${pad2(s.d.getMonth() + 1)}.${s.d.getFullYear()}) – zum Nehmen den Tag als „Sonderurlaub“ eintragen, der Erholungsurlaub bleibt unberührt.`); }
   djListe(cur.y).forEach(j => L.push(`<b>🎉 ${pad2(j.d.getDate())}.${pad2(j.d.getMonth() + 1)}.${cur.y}:</b> ${esc(djText(j))}.`));
   { const R = []; const tage = new Date(cur.y, cur.m, 0).getDate(); for (let t = 1; t <= tage; t++) { const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) R.push(pad2(t) + ". (" + de(rz, 1) + " Std.)"); }
     if (R.length) L.push(`<b>Ruhezeit unter 11 Std.</b> (§ 5 Abs. 3 AZV) im ${MONATE_ANZ[cur.m - 1]}: ${R.join(", ")}.`); }
@@ -714,6 +714,15 @@ $("heute").onclick = () => { const h = new Date(); cur = {y: h.getFullYear(), m:
 // ---------- Dienstjubiläen (25/40/50 Jahre ab Eintritt bzw. Beginn der Jubiläumsdienstzeit)
 function djStart() { const v = setting("set_djbeginn") || setting("set_eintritt"); const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
 function djListe(y) { const s = djStart(); if (!s) return []; return [25, 40, 50].filter(n => s.getFullYear() + n === y).map(n => ({n, d: new Date(y, s.getMonth(), s.getDate()), eur: num(setting("set_dj" + n)), tage: num(setting("set_djtage"))})); }
+// Sonderurlaub zum Dienstjubiläum (§ 19 Abs. 1 Nr. 3 SUrlV): ab dem Jubiläumstag als Anspruch, verbraucht durch Tage mit Art „Sonderurlaub“ ab diesem Tag
+function djSonder(y, m) {
+  const ende = new Date(y, m, 0); let j = null;
+  [y, y - 1].forEach(Y => djListe(Y).forEach(x => { if (!j && x.d <= ende && x.tage > 0) j = x; }));
+  if (!j) return null;
+  let gen = 0;
+  for (let d = new Date(j.d); d <= ende && gen < j.tage; d.setDate(d.getDate() + 1)) { const r = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()]; if (r && r.art === "Sonderurlaub") gen++; }
+  return {d: j.d, n: j.n, anspr: j.tage, gen, offen: Math.max(0, j.tage - gen)};
+}
 function djTag(y, m, t) { return djListe(y).find(j => j.d.getMonth() + 1 === m && j.d.getDate() === t) || null; }
 const djText = j => `${j.n}-jähriges Dienstjubiläum: ${isNaN(j.eur) ? "" : de(j.eur) + " € Jubiläumszuwendung"}${!isNaN(j.tage) && j.tage ? " + " + nf(j.tage) + " Arbeitstag" + (j.tage === 1 ? "" : "e") + " Sonderurlaub" : ""}`;
 // ---------- Ruhezeit zwischen zwei Diensten (§ 5 Abs. 3 AZV: 11 Std.) – nur Hinweis
@@ -836,6 +845,7 @@ function fillDay(keepInputs) {
     $("plus").value = d.plus || ""; $("bem").value = d.bem || "";
     $("nman").value = d.nman || ""; $("iman").value = d.iman || "";
     $("htz").value = d.htz || ""; $("hso").value = d.hso || "";
+    $("dMore").open = !!(d.plus || d.bem || d.nman || d.iman || d.htz || d.hso);
   }
   $("hundSec").hidden = !hundAn();
   $("manSec").hidden = !manOn();
@@ -856,7 +866,6 @@ function fillDay(keepInputs) {
   { const j = djTag(cur.y, cur.m, openDay), rz = ruhezeit(cur.y, cur.m, openDay), L = [];
     if (j) L.push(`<b>🎉 ${esc(djText(j))}</b><br><small>§ 2 DJubV, § 19 Abs. 1 Nr. 3 SUrlV · Beträge unter ⚙︎ → Persönliche Angaben änderbar</small>`);
     if (rz !== null) L.push(`<b>⚠ Ruhezeit nur ${de(rz, 1)} Std.</b> vor diesem Dienst. Vorgesehen sind 11 Std. am Stück je 24 Std. (§ 5 Abs. 3 AZV). Nur zur Info.`);
-    { const si = sportInfo(cur.y, cur.m, openDay); if (si) L.push(si); }
     $("dInfo").innerHTML = L.map(x => `<div class="sec dinfo">${x}</div>`).join(""); }
   // Ergebnis
   const sal = out[p + "saldo"] || "0,00";
@@ -905,18 +914,20 @@ let wkSel = new Set(), wkFor = "";
 const WK_ART = ["", "Dienst", "AD", "B", "Mobiles Arbeiten"];
 function wkTage() { const d0 = new Date(cur.y, cur.m - 1, openDay), mo = new Date(d0); mo.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
   return [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mo); d.setDate(mo.getDate() + i); return d; }); }
+let wkAuf = false;
+$("wkCopy").addEventListener("toggle", e => { if (e.target.matches("details.wk")) wkAuf = e.target.open; }, true);
 function wkFill() {
   const box = $("wkCopy"); if (!box) return;
   const d = dayRec(false), key = cur.y + "-" + cur.m + "-" + openDay;
-  if (wkFor !== key) { wkSel = new Set(); wkFor = key; }
+  if (wkFor !== key) { wkSel = new Set(); wkFor = key; wkAuf = false; }
   if (!(d.b1 && d.e1)) { box.innerHTML = ""; return; }
   const WTK = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-  box.innerHTML = `<div class="wk"><div class="wkh">Gleiche Zeit auch an diesen Tagen der Woche:</div><div class="wkr">` + wkTage().map((t, i) => {
+  box.innerHTML = `<details class="wk"${wkAuf || wkSel.size ? " open" : ""}><summary class="wkh">Gleiche Zeit an weiteren Tagen dieser Woche<b class="chev">›</b></summary><div class="wkr">` + wkTage().map((t, i) => {
     const ich = t.getMonth() + 1 === cur.m && t.getDate() === openDay && t.getFullYear() === cur.y, rec = (monthData(t.getFullYear(), t.getMonth() + 1).days || {})[t.getDate()];
     const gleich = rec && rec.b1 === d.b1 && rec.e1 === d.e1, bel = !ich && !gleich && hatEintrag(rec), iso = isoD(t);
     return `<button class="wkd${ich ? " ich" : ""}${wkSel.has(iso) ? " on" : ""}${bel ? " bel" : ""}${gleich && !ich ? " gl" : ""}" data-wk="${iso}"${ich || (gleich && !ich) ? " disabled" : ""} aria-pressed="${wkSel.has(iso)}"><small>${WTK[i]}</small><b>${t.getDate()}.</b><i>${ich ? "dieser" : gleich ? "✔" : wkSel.has(iso) ? (bel ? "✓ belegt" : "✓") : bel ? "belegt" : ""}</i></button>`; }).join("") +
     `</div><label class="wko"><input type="checkbox" id="wkOver"> belegte Tage auch überschreiben (Zeiten, Pause, Art)</label>
-    <button class="btn pri" id="wkGo" style="width:100%;margin-top:6px"${wkSel.size ? "" : " disabled"}>${wkSel.size ? "Auf " + wkSel.size + " Tag" + (wkSel.size > 1 ? "e" : "") + " übernehmen" : "Tage antippen"}</button></div>`;
+    <button class="btn pri" id="wkGo" style="width:100%;margin-top:6px"${wkSel.size ? "" : " disabled"}>${wkSel.size ? "Auf " + wkSel.size + " Tag" + (wkSel.size > 1 ? "e" : "") + " übernehmen" : "Tage antippen"}</button></details>`;
 }
 $("wkCopy").addEventListener("click", e => {
   const b = e.target.closest("[data-wk]"); if (b && !b.disabled) { const k = b.dataset.wk; wkSel.has(k) ? wkSel.delete(k) : wkSel.add(k); const ov = $("wkOver") && $("wkOver").checked; wkFill(); if (ov) $("wkOver").checked = true; return; }
@@ -1095,6 +1106,8 @@ function fillKont() {
     fr("Zusatzurlaub am Monatsanfang" + (K.manZu ? " <span class='m'>✎</span>" : ""), nf(K.zuStart)) + (K.plus ? fr("+ gutgeschrieben", nf(K.plus)) : "") + fr("− genommen", nf(K.ausZu)) + fr("= Zusatzurlaub übrig", nf(K.zuEnde)) +
     fr("Erholungsurlaub am Monatsanfang" + (K.manEr ? " <span class='m'>✎</span>" : ""), nf(K.erStart)) + fr("− genommen", nf(K.ausEr)) + fr("= Erholungsurlaub übrig", nf(K.erEnde)) +
     fr("= Resturlaub Ende " + MONATE_ANZ[m - 1], tg(K.ende), "end") +
+    (() => { const s = djSonder(y, m); if (!s) return ""; const dd = pad2(s.d.getDate()) + "." + pad2(s.d.getMonth() + 1) + "." + s.d.getFullYear();
+      return fr("Sonderurlaub Dienstjubiläum " + s.n + " J. (ab " + dd + ")", nf(s.anspr)) + fr("− genommen (Tage mit Art „Sonderurlaub“)", nf(s.gen)) + fr("= Sonderurlaub offen", tg(s.offen), "end"); })() +
     det("Stand ändern", leer + (() => { const P = m > 1 ? calcYear(y, 0, m - 1).konto[m - 2] : null, autoEr = P ? P.erEnde : num(setting("set_urlaub")) + yi.rest, autoZu = P ? P.zuEnde : yi.zuvj;
       return ci("zurest", "Zusatzurlaub am Monatsanfang (Tage)", (K.manZu ? "von Hand · automatisch wäre " + nf(autoZu) : "automatisch") + " · im Vorjahr erarbeitet", nf(autoZu)) +
         ci("urlaub", "Erholungsurlaub am Monatsanfang (Tage)", (K.manEr ? "von Hand · automatisch wäre " + nf(autoEr) : "automatisch") + " · inkl. Resturlaub, ohne Zusatzurlaub", nf(autoEr)) +
@@ -1131,7 +1144,7 @@ $("kBody").addEventListener("change", e => {
 
 // ---------- Einstellungen
 const GROUPS = [
-  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde", "für die Dienstjubiläen (25, 40, 50 Jahre)", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
+  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde / Beginn des Beamtenverhältnisses", "Für die Dienstjubiläen (25, 40, 50 Jahre) zählt die Dienstzeit, nicht die Behörde – ein Wechsel der Behörde oder Dienststelle unterbricht sie nicht. Am besten den Beginn des Beamtenverhältnisses eintragen.", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
@@ -1172,18 +1185,18 @@ const FOLDS = [
   ["ein", "🧾", "Einkommen: Gehalt und Steuer", "Besoldung selbst eintragen, Lohnsteuer, Kirchensteuer", ["#Steuer", "set_stmodus", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_lstref", "set_faktor", "set_stfb", "set_kist", "set_kistland", "set_dwzfrei", "#Nur bei Rechenart Prozent", "set_lst", "set_kistsatz", "set_soli", "#Gehalt (Besoldung)", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz"]],
   ["hund", "🐕", "Hundewesen", "Aufwandsentschädigung, Pflegezeit, Tierarzt", ["set_hund", "set_hundort", "set_hundae1", "set_hundae2", "set_hundst", "set_hundmin", "set_hundtage", "@hz"]],
   ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
-  ["onl", "📡", "Sport lädt sofort beim Anschalten", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
+  ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
-const foldOpen = new Set();
+const foldOpen = new Set(); let setTab = "kern";
+$("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
 function fillSettings() {
-  let h = `<div class="sec" id="verBox" style="padding:10px 12px"><h3 style="margin:0">${APP_VERSION}</h3><p class="note" style="margin:2px 0 0">${esc(APP_STAND)}</p></div>
-    <div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn small" id="foldAll" style="flex:1">Alle aufklappen</button><button class="btn small" id="foldNone" style="flex:1">Alle zuklappen</button></div>`;
+  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span><button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></div>`;
   const zeile = ([n, l, info, opts]) => {
       const v = setting(n);
       const ctl = Array.isArray(opts) ? `<select data-s="${n}">${opts.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
         : opts === "date" ? `<input type="date" data-s="${n}" value="${esc(v)}">`
         : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
-      return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? `<small>${esc(info)}</small>` : ""}</div>${ctl}</div>`;
+      return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? ` <button class="ib" data-ib aria-label="Info zu ${esc(l)}">i</button><small class="inf">${esc(info)}</small>` : ""}</div>${ctl}</div>`;
   };
   const sich = `<p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
@@ -1193,11 +1206,17 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt) || (id === "hund" && setting("set_hund") !== "Ja"));
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  FOLDS.forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
+  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "ein", "hund"]], ["daten", "Sicherung", ["sich"]]];
+  const tab = TABS.find(x => x[0] === setTab) || TABS[0];
+  { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
+    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}">${l}</button>`).join("")}</div>`;
+    if (mE) h += tab[0] === "extra" ? mE[0] : mE[0].replace('<div class="set"', '<div hidden class="set"'); }
+  const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
+  TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
     keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
-    h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
+    h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}${tabVon(id) !== tab[0] ? " hidden" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
   $("setBody").innerHTML = h;
   $("setBody").querySelectorAll("details.fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }));
@@ -2360,7 +2379,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212r"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261212t"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2554,7 +2573,7 @@ function onlAuto() {
 let korY = null;
 function onlHtml() {
   const st = (ts, l) => `<div><span>${l}</span><b>${ts ? new Date(ts).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "noch nie"}</b></div>`;
-  return `<div id="onlBox"><p class="note" style="margin:0 0 8px">Holt Schulferien, Feiertage und Sporttermine aus freien Quellen (OpenHolidays, OpenLigaDB, Jolpica-F1). Ohne Internet gelten die eingebauten bzw. zuletzt geholten Daten. <b>Deine Handkorrekturen unten haben immer Vorrang.</b></p>
+  return `<div id="onlBox"><div class="ibx">Was wird geholt? <button class="ib" data-ib aria-label="Info">i</button><p class="note inf" style="margin:4px 0 8px">Holt Schulferien, Feiertage und Sporttermine aus freien Quellen (OpenHolidays, OpenLigaDB, Jolpica-F1). Ohne Internet gelten die eingebauten bzw. zuletzt geholten Daten. <b>Deine Handkorrekturen unten haben immer Vorrang.</b></p></div>
     <div class="onlst">${st(ONL.tsFer, "Schulferien")}${st(ONL.tsFt, "Feiertage geprüft")}${st(ONL.tsSport, "Sport")}</div>
     <button class="btn" id="onlGo" style="width:100%;margin-top:8px">🔄 Jetzt aktualisieren</button><p class="note" id="onlMsg" aria-live="polite"></p></div>`;
 }
@@ -2624,6 +2643,8 @@ $("list").addEventListener("click", e => {
   box.classList.toggle("auf", auf); k.setAttribute("aria-expanded", auf);
 }, true);
 
+// Info-Knöpfe: Erklärtext auf-/zuklappen
+document.addEventListener("click", e => { const b = e.target.closest("[data-ib]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const box = b.closest(".set, .ibx, .msub, .sec"); if (box) box.classList.toggle("io"); }, true);
 // ---------- Hilfen
 let tt;
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => el.classList.remove("on"), 2600); }

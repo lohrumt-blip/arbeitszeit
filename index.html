@@ -184,6 +184,15 @@ button{cursor:pointer}
 .calsteps{margin:12px 0 0;padding-left:20px;font-size:14px}.calsteps li{margin-bottom:4px}
 #calL{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}.calo{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);font-size:16px}.calo input{width:22px;height:22px;margin:1px 0 0;flex:none}.calo small{display:block;font-size:13px;color:var(--mute)}
 [hidden]{display:none!important}
+.hinw.ib{border:1px solid var(--line);background:var(--card);color:var(--acc);border-radius:50%;width:22px;height:22px;padding:0;font:italic 700 13px/20px Georgia,serif;vertical-align:1px;margin-left:4px;cursor:pointer;flex:none}
+.inf{display:none!important}.io .inf{display:block!important}.ibx{font-size:14px;color:var(--mute)}
+.stab{grid-template-columns:1.6fr 1fr 1fr}.stab button{font-size:13px}
+.prow{display:flex;align-items:center;gap:8px;padding:12px 16px;font-weight:700;font-size:15px;width:100%;border:0;color:var(--ink);text-align:left;font-family:inherit}.hinw.prow .chev{margin-left:auto;color:var(--mute)}
+details.more>summary,details.wk>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700}details.more>summary::-webkit-details-marker,details.wk>summary::-webkit-details-marker{display:none}
+details.more>summary{font-size:15px;color:var(--mute)}details.more .chev,details.wk .chev{margin-left:auto;color:var(--mute);transition:transform .15s}details.more[open] .chev,details.wk[open] .chev{transform:rotate(90deg)}
+details.more[open]>summary{margin-bottom:10px}.msub{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.msub:first-of-type{border-top:0;margin-top:0;padding-top:0}.msub h3{font-size:14px}
+details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:6px}
+.verb{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mute);margin:0 2px 10px}.lnk{border:0;background:none;color:var(--acc);font:inherit;font-size:12px;padding:6px 2px;cursor:pointer}
 .tag.sp{background:var(--chip);color:var(--ink)}.spl{flex-basis:100%;display:grid;gap:1px;margin-top:2px}.spsum{font-size:12px;color:var(--ink);background:var(--chip);border-radius:8px;padding:3px 8px;justify-self:start;cursor:pointer}.spsum em{font-style:normal;margin-left:6px;display:inline-block;transition:transform .15s}.spl.auf .spsum em{transform:rotate(180deg)}.spsum~.spr{display:none!important}.spl.auf .spsum~.spr{display:flex!important}.spr{display:flex;gap:6px;align-items:baseline;font-size:12px;line-height:1.35;color:var(--ink);min-width:0}.spr i{font-style:normal;width:16px;flex:none}.spr b{font-weight:700;min-width:36px;flex:none;color:var(--mute)}.spr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}.spr small{flex:none;color:var(--mute);font-size:11px}.spz{margin-top:4px}.spz small{color:var(--mute)}.spz details{font-size:13px;margin:2px 0 0 18px}.spz summary{color:var(--acc)}
 .onlst{display:grid;gap:2px;font-size:14px}.onlst div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}.onlst span{color:var(--mute)}
 .kory{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 8px}.kh{margin:12px 0 4px;font-size:14px}.kh small{font-weight:400;color:var(--mute)}
@@ -276,8 +285,8 @@ button{cursor:pointer}
     <div class="ut" id="uebT"></div>
     <div class="foot" id="uebF"></div>
   </button>
-  <button class="ueb" id="planCard" hidden aria-label="Urlaubsplaner öffnen"><h3>🌴 Urlaubsplaner<span>öffnen ›</span></h3><div class="foot" style="margin-top:0;padding-top:0;border-top:0">Brückentage, Vorschläge merken, Urlaub eintragen</div></button>
-  <div class="hint hrow"><span>Tag antippen = bearbeiten · lange drücken = letzte Vorlage · wischen = Monat wechseln</span><button id="weTog" class="btn ghost small"></button></div>
+  <button class="hinw prow" id="planCard" hidden aria-label="Urlaubsplaner öffnen"><span>🌴 Urlaubsplaner</span><b class="chev">›</b></button>
+  <div class="hint hrow"><button id="weTog" class="btn ghost small"></button></div>
   <div class="list" id="list"></div>
   <button class="btn" id="calBtn2" style="width:100%;margin-top:12px">📅 Monat in den Kalender übernehmen</button>
   <p class="sync" id="sync"></p>
@@ -312,7 +321,7 @@ button{cursor:pointer}
           <div class="tf"><label for="e1">Ende</label><div class="tin"><input type="time" id="e1"><button class="x" data-clr="e1" aria-label="Ende löschen">✕</button></div></div>
         </div>
         <div class="presets" id="presets"></div>
-        <p class="note" style="margin:2px 0 0">Gespeicherte Zeiten: antippen = übernehmen · lange drücken = löschen. Namen, Art und Pause unter ⚙︎ → Dienstvorlagen.</p>
+        <p class="note" style="margin:2px 0 0">Lange drücken = Zeit löschen</p>
         <div class="note" id="mid1"></div>
         <div id="wkCopy"></div>
         <div id="zweit" hidden>
@@ -330,27 +339,29 @@ button{cursor:pointer}
         <h3>Ergebnis für diesen Tag</h3>
         <div class="res" id="dRes"></div>
       </div>
-      <div class="sec" id="manSec">
-        <h3>Netto und Ist von Hand</h3>
+      <details class="sec more" id="dMore"><summary>Mehr: von Hand, Korrektur, Bemerkung<b class="chev">›</b></summary>
+      <div class="msub" id="manSec">
+        <h3>Netto und Ist von Hand <button class="ib" data-ib aria-label="Info">i</button></h3>
         <div class="grid2">
           <label class="fld" style="margin:0"><span>Netto (Std.)</span><input id="nman" inputmode="decimal" placeholder="automatisch"></label>
           <label class="fld" style="margin:0"><span>Ist (Std.)</span><input id="iman" inputmode="decimal" placeholder="automatisch"></label>
         </div>
-        <p class="note" style="margin:8px 0 0">Leer = aus den Zeiten berechnet (oder fester Wert aus ⚙︎). Netto zählt bei Dienst/AD/B auch als Ist. Ist ersetzt das Ist ganz. Ausschalten unter ⚙︎ Einstellungen.</p>
+        <p class="note inf" style="margin:8px 0 0">Leer = aus den Zeiten berechnet (oder fester Wert aus ⚙︎). Netto zählt bei Dienst/AD/B auch als Ist. Ist ersetzt das Ist ganz. Ausschalten unter ⚙︎ Einstellungen.</p>
       </div>
-      <div class="sec" id="hundSec">
-        <h3>Hundewesen: zusätzliche Zeiten</h3>
+      <div class="msub" id="hundSec">
+        <h3>Hundewesen: zusätzliche Zeiten <button class="ib" data-ib aria-label="Info">i</button></h3>
         <div class="grid2">
           <label class="fld" style="margin:0"><span>Tierarzt (Std.)</span><input id="htz" inputmode="decimal" placeholder="z. B. 1,5"></label>
           <label class="fld" style="margin:0"><span>Sonstiges mit Hund (Std.)</span><input id="hso" inputmode="decimal" placeholder="z. B. 0,5"></label>
         </div>
-        <p class="note" style="margin:8px 0 0">Wird zusätzlich zu den Ist-Stunden gezählt (auch an freien Tagen). Ein- und ausschalten unter ⚙︎ Hundewesen.</p>
+        <p class="note inf" style="margin:8px 0 0">Wird zusätzlich zu den Ist-Stunden gezählt (auch an freien Tagen). Ein- und ausschalten unter ⚙︎ Hundewesen.</p>
       </div>
-      <div class="sec">
+      <div class="msub">
         <label class="fld"><span>Stunden-Korrektur +/− (z. B. 1,5 oder −0,5)</span>
           <div class="step"><button id="plusMinus" aria-label="0,25 weniger">−</button><input id="plus" inputmode="decimal" placeholder="0"><button id="plusPlus" aria-label="0,25 mehr">+</button></div></label>
         <label class="fld" style="margin:0"><span>Bemerkung</span><textarea id="bem" rows="2" placeholder="optional"></textarea></label>
       </div>
+      </details>
       <div class="grid2">
         <button class="btn" id="dCopy">Wie Vortag</button>
         <button class="btn" id="dClear">Tag leeren</button>
@@ -468,7 +479,7 @@ button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261212r"></script>
-<script src="app.js?v=20261212r"></script>
+<script src="calc.js?v=20261212t"></script>
+<script src="app.js?v=20261212t"></script>
 </body>
 </html>
