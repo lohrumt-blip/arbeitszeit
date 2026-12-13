@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.71";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Feiertage im Kalender fetter";
+const APP_VERSION = "Version 1.72";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Feiertage nur etwas fetter, einzeilig";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -691,7 +691,7 @@ function render() {
     if (zab && out[p + "nacht"]) tags.push("Nacht " + out[p + "nacht"]);
     if (zab && out[p + "tg"]) tags.push("Tagegeld");
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
-    if (out[p + "feiertag"]) tags.push(`<span class="ftn">${esc(out[p + "feiertag"])}</span>`);
+    const ftN = out[p + "feiertag"] ? `<span class="ftn">${esc(out[p + "feiertag"])}</span>` : "";
     { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
     const spT = sportTags(cur.y, cur.m, t);
     const ptT = Array.isArray(d.pt) ? d.pt.map(x => `<span class="ptl">${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}</span>`) : [];
@@ -711,7 +711,7 @@ function render() {
     const abK = art === "Urlaub" || art === "Sonderurlaub" ? " ab ab-u" : art === "DA" ? " ab ab-da" : art === "F" || art === "Freizeitausgleich" ? " ab ab-f" : "";
     html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${abK}${ptT.length ? " hpt" : ""}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
       <div class="d"><b>${t}</b><span>${esc(out[p + "tag"])}</span></div>
-      <div class="m"><div class="${cls}">${esc(main)}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}${ptT.length ? `<div class="s pts">${ptT.join("")}</div>` : ""}${spT.length ? `<div class="s sps">${spT.join("")}</div>` : ""}</div>
+      <div class="m"><div class="${cls}">${esc(main)}${ftN}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}${ptT.length ? `<div class="s pts">${ptT.join("")}</div>` : ""}${spT.length ? `<div class="s sps">${spT.join("")}</div>` : ""}</div>
       <div class="r">${out[p + "netto"] ? `<b>${out[p + "netto"]}</b>` : ""}${sal ? `<span class="${sal[0] === "+" ? "pos" : "neg"}">${sal.replace("-", "−")}</span>` : ""}</div>
     </button>`;
   }
@@ -2663,7 +2663,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213a"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213b"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
