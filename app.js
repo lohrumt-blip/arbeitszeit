@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.87";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Doppelte Angaben aufgeräumt";
+const APP_VERSION = "Version 1.88";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Jahreswechsel ohne F-Tage";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1739,7 +1739,7 @@ function jwOeffnen(J) {
   memo.clear(); const yi = yearIn(J), man = state.years[J] || {}, vjDa = yearHasData(J - 1);
   const MK = {ue: "ue", rest: "urlaub", zuvj: "zurest", nvor: "nvor", zu1: "zuvor", zu2: "zp2"};
   const handMon = k => { const ck = MK[k]; if (!ck) return 0; for (let m = 1; m <= 12; m++) { const c = (state.months[mkey(J, m)] || {}).carry || {}; if (isSet(c[ck])) return m; } return 0; };
-  const R = [["ue", "Überstunden", "Std.", deS], ["rest", "Resturlaub (Erholungsurlaub)", "Tage", nf], ["zuvj", "Zusatzurlaub aus dem Vorjahr", "Tage", nf], ["fvj", "F-Tage offen", "Tage", nf],
+  const R = [["ue", "Überstunden", "Std.", deS], ["rest", "Resturlaub (Erholungsurlaub)", "Tage", nf], ["zuvj", "Zusatzurlaub aus dem Vorjahr", "Tage", nf], 
     ["zu1", "Zusatzurlaub-Nachtstd. Abs. 1", "Std.", de], ["zu2", "Zusatzurlaub-Nachtstd. Abs. 2", "Std.", de], ["nvor", "Nachtstd.-Übertrag (Zulage)", "Std.", de]];
   let warn = 0, H = `<p class="note" style="margin:0 0 8px">So startet ${J}. Werte, die du von Hand eingetragen hast, gelten immer vor den berechneten.</p>`;
   if (!vjDa) H += `<p class="note" style="margin:0 0 8px">Für ${J - 1} sind keine Tage in der App. Das ist normal, wenn du gerade erst anfängst. Ohne eigenen Eintrag rechnet die App hier mit 0. Trag deine Stände von der Dienststelle unter „Konten“ ein (Januar ${J} oder der Monat, in dem du einsteigst).</p>`;
@@ -2769,7 +2769,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213q"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213r"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
