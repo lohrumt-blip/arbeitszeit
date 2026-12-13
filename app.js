@@ -7,10 +7,10 @@ const pad2 = n => (n < 10 ? "0" : "") + n;
 const mkey = (y, m) => y + "-" + pad2(m);
 const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"],["Urlaub","Urlaub"],["Krank","Krank"],["Sonderurlaub","Sonder­urlaub"],["DA","DA"],["F","F"],["frei","frei"],["Freizeitausgleich","Freizeit­ausgleich"],["Mobiles Arbeiten","Mobiles Arbeiten"]];
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
-const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu"];
+const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.73";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Hundewesen unter Arbeitszeit & Zulagen";
+const APP_VERSION = "Version 1.74";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Länger gemacht (Verlängerung in 0,5-Std.-Schritten)";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -112,6 +112,16 @@ function dayMan(d) { if (!manOn() || !d) return null; const n = manVal(d.nman), 
 // solange beim Tag nichts von Hand steht.
 const festVal = () => manOn() ? manVal(setting("set_nfest")) : null;
 const isDienstArt = a => !a || a === "Dienst" || a === "AD" || a === "B";
+// 1.74: Verlängerung (unverhofft länger, 0,5-Std.-Schritte) verschiebt rechnerisch das Ende des letzten Dienstes –
+// damit zählen Netto, Überstunden, Nacht, DuZ, Tagegeld, Dienstpaare usw. ganz normal mit
+const vlStd = d => { const n = num(d && d.vl); return isNaN(n) || n <= 0 ? 0 : Math.min(n, 12); };
+function mitVl(d) {
+  const v = vlStd(d); if (!v) return d;
+  const f = d.b2 && d.e2 ? "e2" : "e1", b = zeit(d[f === "e2" ? "b2" : "b1"]), e = zeit(d[f]); if (isNaN(b) || isNaN(e)) return d;
+  const dauer = (e <= b ? e + 24 : e) - b; if (dauer + v >= 24) return d;
+  const mn = Math.round((e + v) * 60) % 1440; return Object.assign({}, d, {[f]: pad2(Math.floor(mn / 60)) + ":" + pad2(mn % 60)});
+}
+const vlTxt = d => vlStd(d) ? "+" + vlStd(d).toFixed(1).replace(".", ",") : "";
 const hasTimes = d => !!(d && ((d.b1 && d.e1) || (d.b2 && d.e2)));
 function dayOV(d) {
   const o = dayMan(d), f = festVal();
@@ -224,7 +234,7 @@ function calcMonth(y, m, depth) {
   vals.set_nvor = String(carry.nvor).replace(".", ",");
   vals.set_zuvor = String(carry.zuvor).replace(".", ",");
   for (let t = 1; t <= 31; t++) {
-    const d = md.days[t] || {};
+    const d = mitVl(md.days[t] || {});
     INPUTS.forEach(f => vals["r" + t + "_" + f] = d[f] === undefined ? "" : String(d[f]));
   }
   const out = {}, sty = {};
@@ -680,7 +690,7 @@ function render() {
     const art = d.art || "", hasT = (d.b1 && d.e1) || (d.b2 && d.e2);
     let main = "", cls = "t";
     if (hasT) {
-      main = [d.b1 && d.e1 ? d.b1 + "–" + d.e1 : "", d.b2 && d.e2 ? d.b2 + "–" + d.e2 : ""].filter(Boolean).join(" · ");
+      { const dv = mitVl(d); main = [dv.b1 && dv.e1 ? dv.b1 + "–" + dv.e1 : "", dv.b2 && dv.e2 ? dv.b2 + "–" + dv.e2 : ""].filter(Boolean).join(" · ") + (dv !== d ? " (" + vlTxt(d) + ")" : ""); }
     } else if (art && art !== "Dienst") main = artName(art);
     else if (out[p + "soll"]) { main = "Soll " + out[p + "soll"] + " Std."; cls += " empty"; }
     else { main = "frei"; cls += " empty"; }
@@ -774,7 +784,7 @@ function djSonder(y, m) {
 function djTag(y, m, t) { return djListe(y).find(j => j.d.getMonth() + 1 === m && j.d.getDate() === t) || null; }
 const djText = j => `${j.n}-jähriges Dienstjubiläum: ${isNaN(j.eur) ? "" : de(j.eur) + " € Jubiläumszuwendung"}${!isNaN(j.tage) && j.tage ? " + " + nf(j.tage) + " Arbeitstag" + (j.tage === 1 ? "" : "e") + " Sonderurlaub" : ""}`;
 // ---------- Ruhezeit zwischen zwei Diensten (§ 5 Abs. 3 AZV: 11 Std.) – nur Hinweis
-function dienstSpannen(y, m, t) { const r = (monthData(y, m).days || {})[t]; if (!r || ABW_ARTEN.includes(r.art) || r.art === "frei") return [];
+function dienstSpannen(y, m, t) { const r0 = (monthData(y, m).days || {})[t], r = r0 && mitVl(r0); if (!r || ABW_ARTEN.includes(r.art) || r.art === "frei") return [];
   const hm = s => { const x = /^(\d{1,2}):(\d{2})/.exec(s || ""); return x ? +x[1] * 60 + +x[2] : null; };
   return [[r.b1, r.e1], [r.b2, r.e2]].map(([b, e]) => [hm(b), hm(e)]).filter(([b, e]) => b !== null && e !== null).map(([b, e]) => { const a = new Date(y, m - 1, t, 0, b), z = new Date(y, m - 1, t, 0, e); if (z <= a) z.setDate(z.getDate() + 1); return [a, z]; }); }
 function ruhezeit(y, m, t) { // kürzeste Ruhe vor einem Dienst an diesem Tag (Std.) oder null
@@ -919,6 +929,10 @@ function fillDay(keepInputs) {
     if (d[b] && d[e] && d[e] <= d[b]) m.push("Ende am Folgetag" + s + " – wird über Mitternacht gerechnet.");
     else if (!!d[b] !== !!d[e]) m.push((d[b] ? "Ende" : "Beginn") + s + " fehlt noch.");
   });
+  { const v = vlStd(d), hatZ = (d.b1 && d.e1) || (d.b2 && d.e2), dv = mitVl(d), f = d.b2 && d.e2 ? "e2" : "e1";
+    $("vlBox").hidden = !hatZ && !v; $("vlBox").classList.toggle("on", !!v);
+    $("vlV").textContent = v ? "+" + v.toFixed(1).replace(".", ",") + " Std." : "0,0 Std.";
+    $("vlN").textContent = v && dv !== d ? "Ende jetzt " + dv[f] + " Uhr" : "unverhofft länger"; }
   $("mid1").textContent = m.join(" "); $("mid1").className = "note" + (m.some(x => x.includes("fehlt")) ? " warn" : "");
   // Gespeicherte Dienstzeiten (für alle Monate, nach Uhrzeit sortiert; lange drücken = löschen)
   $("presets").innerHTML = zeitenListe().sort((a, b) => (vorlage(a).n ? 0 : 1) - (vorlage(b).n ? 0 : 1)).map(x => { const v = vorlage(x); return `<button data-p="${esc(x)}"${v.n ? ' class="vn"' : ""}>${v.n ? `<b>${esc(v.n)}</b> ` : ""}${esc(x)}${v.art ? " · " + esc(artName(v.art)) : ""}</button>`; }).join("");
@@ -1063,6 +1077,8 @@ $("plus").addEventListener("input", () => { const d = dayRec(true); d.plus = $("
 function stepPlus(dx) { let v = num($("plus").value); if (isNaN(v)) v = 0; v = Math.round((v + dx) * 100) / 100; $("plus").value = v ? String(v).replace(".", ",") : ""; $("plus").dispatchEvent(new Event("input")); }
 $("plusMinus").onclick = () => stepPlus(-0.25); $("plusPlus").onclick = () => stepPlus(0.25);
 ["nman", "iman", "htz", "hso"].forEach(f => $(f).addEventListener("input", () => { const d = dayRec(true); d[f] = $(f).value.trim(); touch(); fillDay(true); }));
+[["vlM", -0.5], ["vlP", 0.5]].forEach(([id, s]) => $(id).onclick = () => { const d = dayRec(true); const v = Math.max(0, Math.min(12, vlStd(d) + s));
+  if (v) d.vl = String(v).replace(".", ","); else delete d.vl; touch(); fillDay(true); render(); });
 $("bem").addEventListener("input", () => { const d = dayRec(true); d.bem = $("bem").value; touch(); });
 $("zweitBtn").onclick = () => { $("zweit").hidden = false; $("zweitBtn").hidden = true; $("b2").focus(); };
 $("dPrev").onclick = () => { if (openDay > 1) { openDay--; fillDay(); $("dBody").scrollTop = 0; } };
@@ -1692,7 +1708,7 @@ function ampOeffnen(w) {
       for (let t = 1; t <= new Date(y, i, 0).getDate(); t++) { const d = md.days[t]; if (d && d.art === "F") F.push(t); }
       if (!x.tage.length && !F.length) continue;
       H += h4(MONATE_ANZ[i - 1] + ` <small style="color:var(--mute);font-weight:600">· Dienste ${x.we} : F ${x.f}</small>`) +
-        x.tage.map(t => { const d = md.days[t] || {}, dt = new Date(y, i - 1, t); return zr("Dienst " + kurzDat(dt), esc([d.b1 && d.e1 ? d.b1 + "–" + d.e1 : "", d.b2 && d.e2 ? d.b2 + "–" + d.e2 : ""].filter(Boolean).join(" · ")) + (feiertagName(dt, calcMonth(y, i).S.set) ? " (Feiertag)" : "")); }).join("") +
+        x.tage.map(t => { const d = mitVl(md.days[t] || {}), dt = new Date(y, i - 1, t); return zr("Dienst " + kurzDat(dt), esc([d.b1 && d.e1 ? d.b1 + "–" + d.e1 : "", d.b2 && d.e2 ? d.b2 + "–" + d.e2 : ""].filter(Boolean).join(" · ")) + (feiertagName(dt, calcMonth(y, i).S.set) ? " (Feiertag)" : "")); }).join("") +
         F.map(t => zr("F-Tag " + kurzDat(new Date(y, i - 1, t)), "genommen", "pos")).join(""); }
   }
   $("ampT").textContent = T; $("ampL").innerHTML = H; $("ampDlg").classList.add("open"); $("ampL").scrollTop = 0;
@@ -1958,7 +1974,7 @@ function icsText(von, bis, opt) { // von/bis: {y, m}
   for (let y = von.y, m = von.m; y < bis.y || (y === bis.y && m <= bis.m); m === 12 ? (m = 1, y++) : m++) {
     const md = monthData(y, m), tage = new Date(y, m, 0).getDate();
     for (let t = 1; t <= tage; t++) {
-      const d = new Date(y, m - 1, t), rec = (md.days || {})[t] || {}, art = rec.art || "", abw = ABW_ARTEN.includes(art), abwMit = abw && !!opt[artGruppe(art)];
+      const d = new Date(y, m - 1, t), rec = mitVl((md.days || {})[t] || {}), art = rec.art || "", abw = ABW_ARTEN.includes(art), abwMit = abw && !!opt[artGruppe(art)];
       if (art === "frei") { zu(); continue; }
       const dienste = abw || !opt.d ? [] : [[rec.b1, rec.e1], [rec.b2, rec.e2]].map(([b, e]) => [hm(d, b), hm(d, e)]).filter(([b, e]) => b && e);
       if (abwMit) {
@@ -2168,11 +2184,11 @@ function makePdf(y, m) {
   y0 += 15;
   const WT2 = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
   for (let d = 1; d <= S.tage; d++) {
-    const p = "r" + d + "_", e = md.days[d] || {}, st = sty[d], yy = y0 + (d - 1) * rh;
+    const p = "r" + d + "_", e = mitVl(md.days[d] || {}), st = sty[d], yy = y0 + (d - 1) * rh;
     if (ROW[st]) box(M, yy, TW, rh, ROW[st]); else if (d % 2 === 0) box(M, yy, TW, rh, [250, 251, 253]);
     const hasT = (e.b1 && e.e1) || (e.b2 && e.e2), dt = new Date(y, m - 1, d);
     const art = e.art ? artName(e.art) : hasT ? "Dienst" : "";
-    const noteTxt = [e.termin === "Einsatztraining" ? "ETR" : e.termin, out[p + "feiertag"], dayMan(e) ? "Netto/Ist von Hand" : "", e.plus && num(e.plus) ? "Korrektur " + (num(e.plus) > 0 ? "+" : "") + String(e.plus).replace(".", ",") + " Std." : "", e.bem].filter(Boolean).join(" · ");
+    const noteTxt = [vlStd(e) ? "Verlängerung " + vlTxt(e) + " Std." : "", e.termin === "Einsatztraining" ? "ETR" : e.termin, out[p + "feiertag"], dayMan(e) ? "Netto/Ist von Hand" : "", e.plus && num(e.plus) ? "Korrektur " + (num(e.plus) > 0 ? "+" : "") + String(e.plus).replace(".", ",") + " Std." : "", e.bem].filter(Boolean).join(" · ");
     const sal = out[p + "saldo"] || "";
     const vals = [WT2[dt.getDay()] + " " + pad2(d) + "." + pad2(m) + ".", art, e.b1 && e.e1 ? e.b1 + "–" + e.e1 : "", e.b2 && e.e2 ? e.b2 + "–" + e.e2 : "",
       e.pause && e.pause !== "0" ? e.pause : "", out[p + "netto"] || "", out[p + "soll"] || "", sal, out[p + "nacht"] || "", out[p + "duz"] || "", out[p + "tg"] || "", noteTxt];
@@ -2300,7 +2316,7 @@ function zulData(y, m) {
   for (let t = 1; t <= S.tage; t++) {
     const r = det[t]; if (!r) continue;
     if (!(r.nacht > 0 || r.duz > 0 || r.tg > 0 || r.we)) continue;
-    const e = md.days[t] || {}, dt = new Date(y, m - 1, t);
+    const e = mitVl(md.days[t] || {}), dt = new Date(y, m - 1, t);
     tage.push({t, datum: WT2[dt.getDay()] + " " + pad2(t) + "." + pad2(m) + ".", art: artName(e.art || "Dienst"),
       zeit: [e.b1 && e.e1 ? e.b1 + "–" + e.e1 : "", e.b2 && e.e2 ? e.b2 + "–" + e.e2 : ""].filter(Boolean).join(" + "),
       nacht: r.nacht, n06: r.n06, sf: r.sf, sa: r.sa, nd: r.nd, duz: r.duz, tg: r.tg, we: r.we});
@@ -2663,7 +2679,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213c"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213d"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
