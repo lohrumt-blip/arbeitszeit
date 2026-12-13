@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.76";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Abstand Urlaubsplaner/Tagesliste";
+const APP_VERSION = "Version 1.77";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Zuschlag Hinausschieben des Ruhestands (§ 7a BBesG)";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -30,7 +30,7 @@ function dhUmziehen() {
 }
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
 Object.assign(DEFAULTS, {set_dj25: "350", set_dj40: "500", set_dj50: "600", set_djtage: "1", set_ruhe: "Ja", set_einfach: "Ja", set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
-  set_bes: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
+  set_bes: "Nein", set_hr: "Nein", set_hrab: "", set_hrbis: "", set_hrsatz: "10", set_hr2: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
 try { const raw = localStorage.getItem(LS); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
@@ -245,7 +245,7 @@ function calcMonth(y, m, depth) {
   S.sportStd = Object.keys(det).reduce((a, t) => a + (det[t].sport || 0), 0);
   S.hundStd = Object.keys(det).reduce((a, t) => a + (det[t].hund || 0), 0);
   S.hundAE = hasData(md) ? hundAE() : 0; S.gesamt += S.hundAE; out.sum_gesamt = de(S.gesamt);
-  S.st = steuerMonat(S, det);
+  S.st = steuerMonat(S, det, y, m);
   out.sum_stfrei = de(S.st.frei); out.sum_stpfl = de(S.st.pfl); out.sum_stabz = de(S.st.abz); out.sum_netto = de(S.st.netto);
   const r = {S, out, sty, carry, ov: ovMap, det};
   memo.set(k, r);
@@ -290,7 +290,7 @@ function pkvAusLst(lohn, lst, P) {
 }
 // Besoldung: alle Beträge trägt man selbst ein (⚙︎ Besoldung), je Zeile mit Ja/Nein – keine eingebaute Tabelle,
 // damit nach einer Besoldungsanpassung kein App-Update nötig ist.
-function besoldung() {
+function besoldung(y, m) {
   if (setting("set_bes") !== "Ja") return null;
   const g = n => { const v = num(setting(n)); return isNaN(v) ? 0 : v; };
   const z = [], add = (l, kz, v) => { v = Math.round(v * 100) / 100; if (Math.abs(v) > 0.004) z.push({l, kz, betrag: v}); };
@@ -300,16 +300,28 @@ function besoldung() {
   if (setting("set_fzverh") === "Ja") add("Familienzuschlag verheiratet", "pfl", g("set_fz1"));
   if (setting("set_fzk") === "Ja") add("Familienzuschlag Kinder", "pfl", g("set_fzkb"));
   if (setting("set_polz") === "Ja") add("Polizeizulage", "pfl", g("set_pz"));
+  { const h = hrZuschlag(y, m); if (h) add("Zuschlag § 7a BBesG (" + nf(h.p) + " %)", "pfl", h.betrag); }
   if (setting("set_vlj") === "Ja") add("Vermögenswirksame Leistungen (Arbeitgeber)", "pfl", g("set_vlag"));
   add("Weitere steuerpflichtige Bezüge", "pfl", g("set_bpfl")); add("Weitere steuerfreie Bezüge", "frei", g("set_bfrei"));
   const pfl = z.filter(x => x.kz === "pfl").reduce((a, x) => a + x.betrag, 0), frei = z.filter(x => x.kz === "frei").reduce((a, x) => a + x.betrag, 0);
   return {zeilen: z, pfl, frei, brutto: pfl + frei, sonst: g("set_sonstabz"), gr};
 }
-function stSaetze() {
+// Zuschlag § 7a BBesG für Monat y/m (ohne Monat: angezeigter Monat); null = nicht aktiv
+function hrZuschlag(y, m) {
+  if (setting("set_hr") !== "Ja") return null;
+  if (y == null) { y = cur.y; m = cur.m; }
+  const k = y * 100 + m, mon = s => { const x = /^(\d{4})-(\d{2})/.exec(s || ""); return x ? +x[1] * 100 + +x[2] : null; };
+  const ab = mon(setting("set_hrab")), bis = mon(setting("set_hrbis"));
+  if (ab === null || k < ab || (bis !== null && k > bis)) return null;
+  let p = num(setting("set_hrsatz")); if (isNaN(p)) p = 10; if (setting("set_hr2") === "Ja") p += 5;
+  const gg = num(setting("set_gg")); if (!(gg > 0)) return null;
+  return {p, betrag: Math.round(gg * p) / 100};
+}
+function stSaetze(y, m) {
   const g = n => { const v = num(setting(n)); return isNaN(v) ? num(DEFAULTS[n]) : v; };
   const kl = ["I", "II", "III", "IV", "V", "VI"].indexOf(setting("set_stkl")) + 1;
   const Q = {lst: g("set_lst"), kist: setting("set_kist") === "Ja" ? g("set_kistsatz") : 0, soli: g("set_soli"), dwzFrei: setting("set_dwzfrei") === "Ja", genau: false};
-  const B = besoldung(), lohnIn = B ? B.pfl : num(setting("set_stbrutto"));
+  const B = besoldung(y, m), lohnIn = B ? B.pfl : num(setting("set_stbrutto"));
   Q.bes = B;
   Q.fehlt = setting("set_stmodus") === "Genau" ? (kl < 1 ? "Steuerklasse fehlt" : !(lohnIn > 0) ? "Für die genaue Rechnung fehlt dein Steuerbrutto (oder Besoldung) unter ⚙︎" : "") : "";
   if (setting("set_stmodus") === "Genau" && kl >= 1 && kl <= 6 && lohnIn > 0) {
@@ -325,8 +337,8 @@ function stAbzug(pfl, Q) {
   if (Q.genau) { const a = Q.basis, b = lstMonat(Q.lohn + pfl, Q.P); return {lst: b.lst - a.lst, kist: b.kist - a.kist, soli: b.soli - a.soli}; }
   const lst = pfl * Q.lst / 100; return {lst, kist: lst * Q.kist / 100, soli: lst * Q.soli / 100};
 }
-function steuerMonat(S, det) {
-  const Q = stSaetze(), set = S.set;
+function steuerMonat(S, det, y, m) {
+  const Q = stSaetze(y, m), set = S.set;
   let saH = 0, sfP = 0; Object.keys(det).forEach(t => { saH += det[t].sa || 0; sfP += det[t].sfPfl || 0; });
   const duzPfl = S.duz > 0 ? saH * set.sa + sfP * set.sf : 0, dwzPfl = Q.dwzFrei ? 0 : S.dwz;
   const hundPfl = S.hundAE && setting("set_hundst") === "steuerpflichtig" ? S.hundAE : 0;
@@ -1281,6 +1293,13 @@ const GROUPS = [
     ["set_lst", "Nur Rechenart Prozent: Grenzsteuersatz (%)", "z. B. 30"], ["set_kistsatz", "Nur Rechenart Prozent: KiSt (% der Lohnsteuer)", "z. B. 8,2"], ["set_soli", "Nur Rechenart Prozent: Soli (% der Lohnsteuer)", "meist 0"], ["set_dwzfrei", "Zulage wechselnde Zeiten steuerfrei", "Nein = steuerpflichtig (BFH VI R 20/16)", ["Ja", "Nein"]]]],
   ["Pausen und Zusatzurlaub", [["set_daapause", "DaA: Pause automatisch (§ 5 AZV)", "Dienst an Amtsstelle: ab mehr als 6 Std. 30 Min., ab mehr als 9 Std. 45 Min. Pause abziehen. Eine größere eingetragene Pause gilt. Außendienst (AD) ohne automatische Pause.", ["Ja", "Nein"]], ["set_pauseanr", "Pausen anrechnen (Wechseldienst)", "wenn Dienstpaare erfüllt …", ["Ja", "Nein"]], ["set_pausenacht", "… und Nachtstd. mindestens", ""], ["set_zunacht", "Zusatzurlaub: Nachtstd. je ½ Tag", ""], ["set_zumax", "Zusatzurlaub: Übertrag höchstens", ""]]],
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Zusatzurlaubstage von Hand", "zusätzlich zu Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
+// 1.77: Zuschlag bei Hinausschieben des Ruhestands (§ 7a BBesG i. V. m. § 53 BBG)
+GROUPS.push(["Hinausschieben des Ruhestands", [
+  ["set_hr", "Zuschlag berechnen", "§ 7a Abs. 1 BBesG: wer den Ruhestand nach § 53 BBG hinausschiebt, bekommt 10 % des Grundgehalts – steuerpflichtig, nicht ruhegehaltfähig · wirkt nur mit „Gehalt mitrechnen = Ja“ (Grundgehalt unter Einkommen)", ["Nein", "Ja"]],
+  ["set_hrab", "Zuschlag ab", "erster Tag des Monats nach Erreichen der Altersgrenze – frühestens, wenn der Höchstruhegehaltssatz (71,75 %) erreicht ist", "date"],
+  ["set_hrbis", "Zuschlag bis (optional)", "letzter Tag vor dem Ruhestand · leer = ohne Ende", "date"],
+  ["set_hrsatz", "Zuschlag (% des Grundgehalts)", "§ 7a Abs. 1 BBesG: 10"],
+  ["set_hr2", "Weitere 5 % nach § 7a Abs. 2", "nur mit Entscheidung der obersten Dienstbehörde (besonderes öffentliches Interesse)", ["Nein", "Ja"]]]]);
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
@@ -1293,6 +1312,7 @@ const FOLDS = [
   ["ein", "🧾", "Einkommen: Gehalt und Steuer", "Besoldung selbst eintragen, Lohnsteuer, Kirchensteuer", ["#Steuer", "set_stmodus", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_lstref", "set_faktor", "set_stfb", "set_kist", "set_kistland", "set_dwzfrei", "#Nur bei Rechenart Prozent", "set_lst", "set_kistsatz", "set_soli", "#Gehalt (Besoldung)", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz"]],
   ["hund", "🐕", "Hundewesen", "Aufwandsentschädigung, Pflegezeit, Tierarzt", ["set_hund", "set_hundort", "set_hundae1", "set_hundae2", "set_hundst", "set_hundmin", "set_hundtage", "@hz"]],
   ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
+  ["hr", "⏳", "Ruhestand hinausschieben", "Zuschlag § 7a BBesG: 10 % vom Grundgehalt", ["set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"]],
   ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
 const foldOpen = new Set(); let setTab = "kern";
@@ -1316,7 +1336,7 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "ein"]], ["daten", "Sicherung", ["sich"]]];
+  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "ein", "hr"]], ["daten", "Sicherung", ["sich"]]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
     h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}">${l}</button>`).join("")}</div>`;
@@ -1336,7 +1356,7 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
@@ -2681,7 +2701,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213f"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213g"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
