@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.92";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Zeitfelder sauber nebeneinander";
+const APP_VERSION = "Version 1.93";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · PDF-Versand mit Erinnerung";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -689,7 +689,7 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
-  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis();
+  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis(); pvHinweis();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
@@ -973,6 +973,74 @@ function fillDay(keepInputs) {
 const PT_ARTEN = ["Arzt", "Familie", "Behörde", "Freizeit", "Sonstiges"], PT_ICON = {Arzt: "🩺", Familie: "👪", "Behörde": "🏛", Freizeit: "🎉", Sonstiges: "📌"};
 let ptArt = "Arzt";
 const ptText = x => [x.uz ? x.uz + (x.bis ? "–" + x.bis : "") : "", x.x || x.k].filter(Boolean).join(" ");
+
+// ---------- 1.93: PDF-Versand mit Erinnerung
+function pvVormonat(d) { d = d || new Date(); let y = d.getFullYear(), m = d.getMonth(); if (m < 1) { m = 12; y--; } return {y, m, key: y + "-" + pad2(m)}; }
+function pvFaellig() {
+  if (setting("set_pv") !== "Ja") return null;
+  const h = new Date(), v = pvVormonat(h);
+  if (h.getDate() < (parseInt(setting("set_pvtag"), 10) || 1)) return null;
+  if (state.settings._pvDone === v.key) return null;
+  return v;
+}
+const PV_ARTEN = [["mon", "Arbeitszeitnachweis"], ["zul", "Zulagen"], ["abr", "Monatsabrechnung"], ["jahr", "Jahresübersicht"], ["zu", "Zusatzurlaub-Nachweis"]];
+function pvAuswahl() { return PV_ARTEN.filter(([k]) => setting("set_pv_" + k) === "Ja"); }
+function pvDateien(y, m) {
+  const F = [], fehlt = [];
+  pvAuswahl().forEach(([k, l]) => {
+    try {
+      let r = null;
+      if (k === "mon") r = makePdf(y, m);
+      else if (k === "zul") r = makeZulPdf(y, m);
+      else if (k === "abr") { const R = calcMonth(y, m); if (gesamtAbr(abrechnung(R.S, R.det))) r = makeAbrPdf(y, m); else fehlt.push(l + " (Gehalt nicht eingerichtet)"); }
+      else if (k === "jahr") r = makeYearPdf(y);
+      else if (k === "zu") r = makeZuPdf(y);
+      if (r) F.push(new File([r.blob], r.name, {type: "application/pdf"}));
+    } catch (e) { console.error(e); fehlt.push(l); }
+  });
+  return {F, fehlt};
+}
+async function pvSenden(v, knopf) {
+  const mail = setting("set_pvmail");
+  if (!pvAuswahl().length) { toast("Unter ⚙︎ → Extras → PDF-Versand mindestens ein PDF auf Ja stellen."); return false; }
+  if (!window.jspdf) { if (knopf) knopf.disabled = true; try { await ladePdf(); } catch (e) { toast("PDF-Programm konnte nicht geladen werden."); return false; } finally { if (knopf) knopf.disabled = false; } toast("Bereit – bitte noch einmal tippen."); return false; }
+  if (mail && navigator.clipboard) { try { navigator.clipboard.writeText(mail).catch(() => {}); } catch (e) {} }
+  const {F, fehlt} = pvDateien(v.y, v.m), mn = MONATE_ANZ[v.m - 1] + " " + v.y;
+  if (!F.length) { toast("Keine PDFs erstellt" + (fehlt.length ? ": " + fehlt.join(", ") : ".")); return false; }
+  const title = "Arbeitszeit " + mn, text = "PDFs für " + mn + (mail ? "\nAn: " + mail : "");
+  if (!(window.claude && window.claude.use) && navigator.share && navigator.canShare && navigator.canShare({files: F})) {
+    try { await navigator.share({files: F, title, text}); }
+    catch (e) { if (e && e.name === "AbortError") return false; toast("Teilen hat nicht geklappt."); return false; }
+  } else { for (const f of F) await deliver(f, f.name, title); }
+  if (fehlt.length) toast("Nicht dabei: " + fehlt.join(", "));
+  else if (mail) toast("Adresse kopiert – in Mail bei „An“ einsetzen.");
+  return true;
+}
+function pvHinweis() {
+  const el = $("pvHint"); if (!el) return;
+  const v = pvFaellig(); if (!v) { el.hidden = true; return; }
+  const mn = MONATE_ANZ[v.m - 1] + " " + v.y, n = pvAuswahl().map(x => x[1]);
+  $("pvHL").innerHTML = `<p class="note" style="margin:0 0 8px">${n.length ? esc(n.join(", ")) : "Noch kein PDF ausgewählt"}${setting("set_pvmail") ? " · an " + esc(setting("set_pvmail")) : ""}</p>
+    <div class="grid2"><button class="btn pri small" data-pv="go">Jetzt versenden</button><button class="btn ghost small" data-pv="nein">Diesmal nicht</button></div>`;
+  el.querySelector("h4").textContent = "✉️ PDFs für " + mn + " versenden";
+  el.hidden = false;
+  ladePdf().catch(() => {});  // vorladen, damit das Teilen-Menü direkt nach dem Tippen aufgeht
+}
+$("pvHL").addEventListener("click", async e => {
+  const b = e.target.closest("[data-pv]"); if (!b) return; const v = pvFaellig(); if (!v) return;
+  if (b.dataset.pv === "nein") { state.settings._pvDone = v.key; state.settingsT = Date.now(); persist("settings"); pvHinweis(); toast("Erinnerung für " + MONATE_ANZ[v.m - 1] + " ausgeblendet."); return; }
+  if (await pvSenden(v, b)) { state.settings._pvDone = v.key; state.settingsT = Date.now(); persist("settings"); pvHinweis(); }
+});
+function pvHtml() {
+  const v = pvVormonat(), an = setting("set_pv") === "Ja", f = pvFaellig();
+  const st = !an ? "Aus. Es erscheint keine Erinnerung." : state.settings._pvDone === v.key ? "Für " + MONATE_ANZ[v.m - 1] + " erledigt. Nächste Erinnerung ab dem " + setting("set_pvtag") + ". des nächsten Monats."
+    : f ? "Erinnerung für " + MONATE_ANZ[v.m - 1] + " ist auf der Startseite zu sehen." : "Erinnerung für " + MONATE_ANZ[v.m - 1] + " erscheint ab dem " + setting("set_pvtag") + ".";
+  return `<div id="pvBox" style="margin-top:10px"><p class="note" style="margin:0 0 6px">${esc(st)}</p>
+    <button class="btn small" data-pvtest style="width:100%">PDFs für ${esc(MONATE_ANZ[v.m - 1] + " " + v.y)} jetzt versenden</button>
+    <p class="note" style="margin:6px 0 0">Versand in eigener Verantwortung: Du wählst im Teilen-Menü selbst Mail und drückst selbst auf Senden. Nichts geht ohne dich raus.</p></div>`;
+}
+$("setBody").addEventListener("click", async e => { const b = e.target.closest("[data-pvtest]"); if (!b) return; ladePdf().catch(() => {}); const v = pvVormonat();
+  if (await pvSenden(v, b)) { state.settings._pvDone = v.key; state.settingsT = Date.now(); persist("settings"); if ($("pvBox")) $("pvBox").outerHTML = pvHtml(); render(); } });
 // Erinnerung: private Termine heute und in den nächsten 7 Tagen (Startseite)
 function ptHinweis() {
   const el = $("ptHint"); if (!el) return;
@@ -1301,6 +1369,17 @@ GROUPS.push(["Hinausschieben des Ruhestands", [
   ["set_hrbis", "Zuschlag bis (optional)", "Bis wann? Der Zuschlag läuft, solange der Ruhestand hinausgeschoben ist, also bis zum letzten Diensttag. Danach beginnt der Ruhestand.\nTrag hier den letzten Diensttag ein. Lässt du das Feld leer, rechnet die App den Zuschlag ohne Ende weiter.", "date"],
   ["set_hrsatz", "Zuschlag (% des Grundgehalts)", "Der gesetzliche Satz nach § 7a Abs. 1 BBesG ist 10 %. Grundlage ist das Grundgehalt, das du unter „Einkommen“ eingetragen hast. Bei Teilzeit ist das schon das gekürzte Grundgehalt.\nNur ändern, wenn sich das Gesetz ändert. Bekommst du nur die 5 % nach Abs. 2 (siehe unten), trag hier 0 ein."],
   ["set_hr2", "Weitere 5 % nach § 7a Abs. 2", "Was ist das? Nach § 7a Abs. 2 BBesG gibt es zusätzlich 5 % des Grundgehalts, insgesamt also 15 %.\nVoraussetzung ist eine förmliche Entscheidung der obersten Dienstbehörde, beim Zoll also des Bundesministeriums der Finanzen, oder einer Stelle, die es dafür bestimmt hat. Diese Stelle muss festlegen, dass gerade deine Funktion weiter wahrgenommen werden muss, um ein Ergebnis zu erreichen, das\n1. im besonderen öffentlichen Interesse liegt,\n2. unaufschiebbar und zeitgebunden ist und\n3. im Inland erreicht werden soll.\nGedacht ist das für Ausnahmefälle, zum Beispiel ein wichtiges Projekt, das nur du mit deinem Wissen termingerecht zu Ende bringen kannst. Ein normales Hinausschieben reicht dafür nicht.\nDiese 5 % gibt es ab dem Monat nach Erreichen der Altersgrenze, auch wenn der Höchstruhegehaltssatz noch nicht erreicht ist. Auch dieser Zuschlag ist steuerpflichtig und zählt nicht fürs Ruhegehalt.\nNur auf Ja stellen, wenn diese Entscheidung schriftlich vorliegt. Sie steht dann auch auf deiner Bezügemitteilung.", ["Nein", "Ja"]]]]);
+// 1.93: PDF-Versand mit Erinnerung (nur auf Wunsch; kein Server – Versand über das Teilen-Menü des Geräts)
+GROUPS.push(["PDF-Versand", [
+  ["set_pv", "Erinnerung an den PDF-Versand", "Was macht das? Ab dem eingestellten Tag im Monat erscheint beim Öffnen der App oben ein Hinweis: „PDFs für <Vormonat> versenden“.\nMit „Jetzt versenden“ erstellt die App die ausgewählten PDFs des Vormonats und öffnet das Teilen-Menü. Dort „Mail“ wählen – die PDFs hängen schon an. Die Empfänger-Adresse wird vorher in die Zwischenablage kopiert: im Feld „An“ lange tippen und „Einsetzen“.\nMit „Diesmal nicht“ ist der Hinweis für diesen Monat weg.\nWarum nicht ganz automatisch? Ein automatischer Versand ginge nur über einen fremden Server, der deine Daten bekommt. Das will die App nicht: alles bleibt auf deinem Gerät, du drückst selbst auf Senden.\nStandard: Nein. Jeder entscheidet selbst, ob er das nutzt.", ["Nein", "Ja"]],
+  ["set_pvmail", "E-Mail-Adresse (Empfänger)", "Wohin die PDFs gehen sollen, z. B. an dich selbst oder an die Stelle, die den Nachweis bekommt. Die Adresse bleibt nur auf diesem Gerät gespeichert. Versand in eigener Verantwortung.", "text"],
+  ["set_pvtag", "Erinnern ab Tag im Monat", "Ab diesem Tag im neuen Monat erscheint der Hinweis für den Vormonat, bis du versendest oder „Diesmal nicht“ tippst. Beispiel: 3 = ab dem 3. des Monats.", ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "15", "20", "25", "28"]],
+  ["set_pv_mon", "Arbeitszeitnachweis (Monat)", "", ["Ja", "Nein"]],
+  ["set_pv_zul", "Zulagen (Monat)", "", ["Ja", "Nein"]],
+  ["set_pv_abr", "Monatsabrechnung (Monat)", "Nur möglich, wenn unter Einkommen „Gehalt mitrechnen“ an ist. Sonst wird sie übersprungen.", ["Nein", "Ja"]],
+  ["set_pv_jahr", "Jahresübersicht (Stand Vormonat)", "", ["Nein", "Ja"]],
+  ["set_pv_zu", "Zusatzurlaub-Nachweis (Stand Vormonat)", "", ["Nein", "Ja"]]]]);
+Object.assign(DEFAULTS, {set_pv: "Nein", set_pvmail: "", set_pvtag: "3", set_pv_mon: "Ja", set_pv_zul: "Ja", set_pv_abr: "Nein", set_pv_jahr: "Nein", set_pv_zu: "Nein"});
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
@@ -1315,6 +1394,7 @@ const FOLDS = [
   ["term", "🎯", "Termine (Soll pro Jahr)", "Sport, Schießen, Schießtest, Einsatztraining", ["set_tsport", "set_tschiess", "set_ttest", "set_tetr"]],
   ["hr", "⏳", "Ruhestand hinausschieben", "Zuschlag § 7a BBesG: 10 % vom Grundgehalt", ["set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"]],
   ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
+  ["pv", "✉️", "PDF-Versand mit Erinnerung", "Monats-PDFs an eine Adresse, Erinnerung ab einem Tag", ["set_pv", "set_pvmail", "set_pvtag", "#Welche PDFs?", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "@pv"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
@@ -1324,7 +1404,7 @@ function fillSettings() {
       const v = setting(n);
       const ctl = Array.isArray(opts) ? `<select data-s="${n}">${opts.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
         : opts === "date" ? `<input type="date" data-s="${n}" value="${esc(v)}">`
-        : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
+        : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : n === "set_pvmail" ? 'type="email" inputmode="email" autocomplete="email" autocapitalize="off"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
       return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" || (info && info.length > 200) ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? ` <button class="ib" data-ib aria-label="Info zu ${esc(l)}">i</button><small class="inf">${esc(info)}</small>` : ""}</div>${ctl}</div>`;
   };
   const sich = `<button class="btn small" id="dsShow" style="width:100%;margin:0 0 10px">🔒 Datenschutz und Haftung</button><p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
@@ -1337,7 +1417,7 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "ein", "hr"]], ["daten", "Sicherung", ["sich"]]];
+  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "pv", "ein", "hr"]], ["daten", "Sicherung", ["sich"]]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
     h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}">${l}</button>`).join("")}</div>`;
@@ -1345,7 +1425,7 @@ function fillSettings() {
   const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
   TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
-    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
+    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@pv") b += pvHtml(); else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}${tabVon(id) !== tab[0] ? " hidden" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
@@ -1357,13 +1437,13 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
-    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr, _pvDone: state.settings._pvDone}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
   const i = e.target.closest("[data-s]"); if (!i) return;
-  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings();
+  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings(); else if (/^set_pv/.test(i.dataset.s) && $("pvBox")) $("pvBox").outerHTML = pvHtml();
 });
 // Hundewesen: zusätzliche Zeiten mit Datum (Tierarzt / Sonstiges) – landen beim jeweiligen Tag (Felder htz/hso)
 const HZ = [["htz", "Tierarzt"], ["hso", "Sonstiges mit Hund"]];
@@ -2821,7 +2901,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213w"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213x"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
