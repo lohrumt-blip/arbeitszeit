@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.80";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Mehrarbeit: Beispiel und Monatsregel im ⓘ";
+const APP_VERSION = "Version 1.81";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Mehrarbeit: Hinweis am Tag der 5-Std.-Grenze";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -692,6 +692,7 @@ function render() {
   heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
+  const MH = mehrTag(cur.y, cur.m);
   for (let t = 1; t <= S.tage; t++) {
     const p = "r" + t + "_", d = md.days[t] || {};
     if (weZu && (sty[t] === "sa" || sty[t] === "so") && !hatEintrag(d)) {
@@ -713,6 +714,7 @@ function render() {
     if (zab && out[p + "nacht"]) tags.push("Nacht " + out[p + "nacht"]);
     if (zab && out[p + "tg"]) tags.push("Tagegeld");
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
+    if (MH && MH.t === t) tags.splice(art && art !== "Dienst" && hasT ? 1 : 0, 0, `<span class="tag mh" data-mh="${t}" role="button">ⓘ ${nf(MH.gr)} Std. erreicht</span>`);
     const ftN = out[p + "feiertag"] ? `<span class="ftn">${esc(out[p + "feiertag"])}</span>` : "";
     { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
     const spT = sportTags(cur.y, cur.m, t);
@@ -761,7 +763,7 @@ function hinweise(Y, vj) {
     if (R.length) L.push(`<b>Ruhezeit unter 11 Std.</b> (§ 5 Abs. 3 AZV) im ${MONATE_ANZ[cur.m - 1]}: ${R.join(", ")}.`); }
   const fb = fBilanz(cur.y, cur.m); if (fb > 0) L.push(`<b>F-Tage:</b> ${fText(fb)} (Wochenend-/Feiertagsdienste ohne F-Tag).`);
   { const A = satzAbweichung(); if (A.length) L.push(`<b>Zulagensätze prüfen:</b> ${A.map(([k, l, ist, soll]) => `${esc(l)} steht auf ${esc(ist)} €, amtlich ${esc(soll)} €`).join("; ")} (Stand ${SAETZE_STAND}). <button class="lnk" data-satzfix>Amtliche Sätze übernehmen</button>`); }
-  { const az = num(setting("arbeitszeit")), gr = 5 * (az > 0 && az <= 100 ? az / 100 : 1), S0 = calcMonth(cur.y, cur.m).S;
+  { const gr = mehrGrenze(), S0 = calcMonth(cur.y, cur.m).S;
     if (setting("set_mehr") !== "Nein" && S0.saldo > gr + 1e-9) L.push(`<b>Mehrarbeit?</b> Im ${MONATE_ANZ[cur.m - 1]} ${deS(S0.saldo)} Std. über dem Soll, also mehr als ${nf(gr)} Std. War das angeordnet oder genehmigt, hast du Anspruch auf Freizeitausgleich für alle Stunden (§ 88 BBG). <span class="ibx">Was heißt das? <button class="ib" data-ib aria-label="Info Mehrarbeit">i</button><small class="inf">${esc(ITEM.set_mehr[2])}</small></span>`); }
   if (cur.m === 12 || cur.m === 1) { const J = cur.m === 12 ? cur.y + 1 : cur.y; L.push(`<b>Jahreswechsel:</b> <button class="lnk" data-jw="${J}">Überträge von ${J - 1} nach ${J} prüfen ›</button>`); }
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
@@ -2730,7 +2732,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213j"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213k"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2988,6 +2990,26 @@ $("setBody").addEventListener("change", async e => {
   toast(t && /Sport: /.test(t) ? "✓ Sporttermine geladen – siehe Kalender." : "Sporttermine nicht erreichbar – Einzelheiten unter „Jetzt aktualisieren“.");
 });
 
+// 1.81: Tag, an dem die Mehrarbeit im Monat die 5-Std.-Grenze überschreitet (laufendes Plus ab Monatsanfang)
+function mehrGrenze() { const az = num(setting("arbeitszeit")); return 5 * (az > 0 && az <= 100 ? az / 100 : 1); }
+function mehrTag(y, m) {
+  if (setting("set_mehr") === "Nein") return null;
+  const C = calcMonth(y, m), gr = mehrGrenze(); let sum = 0;
+  for (let t = 1; t <= C.S.tage; t++) { sum += (C.det[t] && C.det[t].saldo) || 0; if (sum > gr + 1e-9) return {t, gr, bis: sum, monat: C.S.saldo}; }
+  return null;
+}
+$("list").addEventListener("click", e => {
+  const k = e.target.closest("[data-mh]"); if (!k) return;
+  e.stopPropagation(); e.preventDefault();
+  const M = mehrTag(cur.y, cur.m); if (!M) return;
+  const zr = (l, v) => `<div class="zrow"><span>${l}</span><b>${v}</b></div>`;
+  $("ampT").textContent = "Mehrarbeit: " + nf(M.gr) + " Std. überschritten";
+  $("ampL").innerHTML = `<p style="margin:0 0 8px">Am ${M.t}. ${MONATE_ANZ[cur.m - 1]} liegst du im Monat zum ersten Mal über ${nf(M.gr)} Std. Plus. War die Mehrarbeit angeordnet oder genehmigt, hast du Anspruch auf Freizeitausgleich für alle Stunden (§ 88 BBG).</p>`
+    + zr("Plus bis " + M.t + ". " + MONATE_ANZ[cur.m - 1], deS(M.bis) + " Std.") + zr("Plus im ganzen Monat", deS(M.monat) + " Std.") + zr("Anspruch auf Freizeitausgleich", (M.monat > M.gr ? de(M.monat) : "0,00") + " Std.")
+    + `<p class="note" style="margin:6px 0 10px">Nur eine Info, es wird nichts gebucht. Sinkt das Plus bis Monatsende wieder auf ${nf(M.gr)} Std. oder weniger, entfällt der Anspruch.</p>`
+    + `<div class="ibx io"><small class="inf">${esc(ITEM.set_mehr[2])}</small></div>`;
+  $("ampDlg").classList.add("open"); $("ampL").scrollTop = 0;
+}, true);
 // Sport-Zeile am Tag auf-/zuklappen, ohne den Tag zu öffnen
 $("list").addEventListener("click", e => {
   const k = e.target.closest("[data-spk]"); if (!k) return;
