@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.90";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Hinweise ohne Mehrarbeit";
+const APP_VERSION = "Version 1.91";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Heute umrandet, Sport bei jedem Start";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -692,7 +692,6 @@ function render() {
   heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
-  const MH = mehrTag(cur.y, cur.m);
   for (let t = 1; t <= S.tage; t++) {
     const p = "r" + t + "_", d = md.days[t] || {};
     if (weZu && (sty[t] === "sa" || sty[t] === "so") && !hatEintrag(d)) {
@@ -714,7 +713,6 @@ function render() {
     if (zab && out[p + "nacht"]) tags.push("Nacht " + out[p + "nacht"]);
     if (zab && out[p + "tg"]) tags.push("Tagegeld");
     if (d.termin) tags.push(`<span class="tag t">${esc(d.termin === "Einsatztraining" ? "ETR" : d.termin)}</span>`);
-    if (MH && MH.t === t) tags.splice(art && art !== "Dienst" && hasT ? 1 : 0, 0, `<span class="tag mh" data-mh="${t}" role="button">ⓘ ${nf(MH.gr)} Std. erreicht</span>`);
     const ftN = out[p + "feiertag"] ? `<span class="ftn">${esc(out[p + "feiertag"])}</span>` : "";
     { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
     const spT = sportTags(cur.y, cur.m, t);
@@ -2113,7 +2111,7 @@ $("calDir").onclick = () => {
   $("calDlg").classList.remove("open"); calDirekt(r);
 };
 $("calBtn2").onclick = calOpen;
-// 1.89: Hinweise ohne Mehrarbeit – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
+// 1.89: Heute umrandet, Sport bei jedem Start – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
 const SU_MON = { jan: 1, jän: 1, jaen: 1, feb: 2, mär: 3, maer: 3, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const SU_ORD = (() => { const b = ["", "erst", "zweit", "dritt", "viert", "fünft", "sechst", "siebt", "acht", "neunt", "zehnt", "elft", "zwölft", "dreizehnt", "vierzehnt", "fünfzehnt", "sechzehnt", "siebzehnt", "achtzehnt", "neunzehnt", "zwanzigst"], o = {};
   b.forEach((w, i) => { if (w) o[w] = i; }); ["ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"].forEach((u, i) => o[u + "undzwanzigst"] = 21 + i);
@@ -2823,7 +2821,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213t"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213v"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -2845,7 +2843,7 @@ Object.assign(ITEM, {
   set_sp_tur: ["set_sp_tur", "WM und EM", "Eröffnung, Finale und Spiele von Deutschland", ["Nein", "Ja"]],
   set_sp_f1: ["set_sp_f1", "Formel 1", "Startzeit in deutscher Zeit", ["Nein", "Rennen", "Rennen + Qualifying"]],
   set_spteam: ["set_spteam", "Nur mein Verein (optional)", "z. B. „Bayern“ oder „Mainz“ – dann stehen nur dessen Spiele mit Uhrzeit im Kalender; leer = Anzahl Spiele je Tag", "text"],
-  set_spauto: ["set_spauto", "Automatisch aktualisieren", "beim Öffnen der App, höchstens 1× am Tag (Sport) bzw. 1× pro Woche (Ferien)", ["Ja", "Nein"]]
+  set_spauto: ["set_spauto", "Automatisch aktualisieren", "Sport bei jedem Öffnen der App (auch beim Zurückwechseln, wenn länger als 10 Min. her), Ferien 1× pro Woche", ["Ja", "Nein"]]
 });
 const ONL_KEY = "arbeitszeit.online.v1";
 let ONL = (() => { try { return JSON.parse(localStorage.getItem(ONL_KEY)) || {}; } catch (e) { return {}; } })();
@@ -3012,7 +3010,7 @@ function onlAuto() {
   if (setting("set_spauto") !== "Ja" || !navigator.onLine || window.claude) return;
   const tag = 864e5, jetzt = Date.now(), was = {};
   if (setting("set_ferien") === "Ja" && jetzt - (ONL.tsFer || 0) > 7 * tag) was.ferien = true;
-  if (sportAn() && jetzt - (ONL.tsSport || 0) > tag && (SP_LIGEN.some(([k]) => spAn(k)) || spAn("tur") || setting("set_sp_f1") !== "Nein")) was.sport = true;
+  if (sportAn() && jetzt - (ONL.tsSport || 0) > 10 * 6e4 && (SP_LIGEN.some(([k]) => spAn(k)) || spAn("tur") || setting("set_sp_f1") !== "Nein")) was.sport = true;
   if (was.ferien || was.sport) onlAktualisieren(was, true).catch(() => {});
 }
 
@@ -3141,6 +3139,7 @@ document.addEventListener("keydown", e => {
 render();
 connectDb();
 setTimeout(onlAuto, 1500);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(onlAuto, 800); });
 (async () => { try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch (e) {} })();
 if ("serviceWorker" in navigator && !window.claude) { try { navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => r.update()).catch(() => {}); } catch (e) {} }
 }
