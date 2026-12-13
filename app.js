@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.83";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Datenschutzhinweis";
+const APP_VERSION = "Version 1.84";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Datenschutzerklärung und Haftung";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1331,7 +1331,7 @@ function fillSettings() {
         : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
       return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" || (info && info.length > 200) ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? ` <button class="ib" data-ib aria-label="Info zu ${esc(l)}">i</button><small class="inf">${esc(info)}</small>` : ""}</div>${ctl}</div>`;
   };
-  const sich = `<button class="btn small" id="dsShow" style="width:100%;margin:0 0 10px">🔒 Datenschutzhinweis anzeigen</button><p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
+  const sich = `<button class="btn small" id="dsShow" style="width:100%;margin:0 0 10px">🔒 Datenschutz und Haftung</button><p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
     <div class="set"><div class="lt">Erinnerung an die Sicherung<small>Hinweis auf der Startseite, wenn die letzte Sicherung so lange her ist</small></div><select data-s="set_bakt">${[["7", "nach 7 Tagen"], ["14", "nach 14 Tagen"], ["30", "nach 30 Tagen"], ["Aus", "Aus"]].map(([v, l]) => `<option value="${v}"${setting("set_bakt") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     <p class="note" style="margin:0 0 6px">${bakZuletzt() ? "Letzte Sicherung auf diesem Gerät: " + bakZuletzt().toLocaleDateString("de-DE") : "Auf diesem Gerät noch keine Sicherung gespeichert."}</p>
@@ -1510,7 +1510,7 @@ function bakHinweis() {
 }
 $("bakGo").onclick = () => saveBackup();
 // 1.83: Datenschutzhinweis – einmal beim ersten Start, danach unter ⚙︎ → Sicherung
-const DS_KEY = "arbeitszeit.datenschutz.v1";
+const DS_KEY = "arbeitszeit.datenschutz.v2"; // v2 (1.84): erweiterte Erklärung, jeder sieht sie einmal neu
 function dsZeigen() { $("dsDlg").classList.add("open"); $("dsL").scrollTop = 0; }
 $("dsOk").onclick = () => { try { localStorage.setItem(DS_KEY, String(Date.now())); } catch (e) {} $("dsDlg").classList.remove("open"); };
 document.addEventListener("click", e => { if (e.target.closest("#dsShow")) { e.preventDefault(); dsZeigen(); } });
@@ -2116,7 +2116,7 @@ function fillPdf() {
   $("pTitle").innerHTML = "PDF<small>" + mn + "</small>";
   let besOk = false; try { const R = calcMonth(y, m); besOk = !!gesamtAbr(abrechnung(R.S, R.det)); } catch (e) {}
   const it = (k, ic, t, sub, a, off) => `<button class="pl${off ? " off" : ""}" data-pdf="${k}" style="--a:${a}"><i>${ic}</i><span>${esc(t)}<small>${esc(sub)}</small></span><b>›</b></button>`;
-  $("pBody").innerHTML = `<p class="note" style="margin:0 0 6px">Antippen = PDF erstellen. Danach im Teilen-Menü Mail, Drucken oder „In Dateien sichern“ wählen. Mit ‹ › den Monat wechseln.</p>` +
+  $("pBody").innerHTML = `<p class="note" style="margin:0 0 6px">Versand in eigener Verantwortung: Wohin du ein PDF schickst, entscheidest und verantwortest du selbst. </p><p class="note" style="margin:0 0 6px">Antippen = PDF erstellen. Danach im Teilen-Menü Mail, Drucken oder „In Dateien sichern“ wählen. Mit ‹ › den Monat wechseln.</p>` +
     `<div class="phd">${esc(mn)}</div>` +
     it("mon", "🗓", "Arbeitszeitnachweis " + MONATE_ANZ[m - 1], "Stunden, Tage, Zulagen, Urlaub, Überträge · A4 quer", "light-dark(#1f5fbf,#5b9bf0)") +
     it("zul", "💶", "Zulagen " + MONATE_ANZ[m - 1], "DuZ, Zulage wechselnde Zeiten, Tagegeld · brutto und netto", "light-dark(#b5651d,#e0954f)") +
@@ -2738,7 +2738,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213m"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213n"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;

@@ -153,7 +153,7 @@ body.x-weTog #list{margin-top:12px}
 .set{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .set:last-child{border-bottom:0}
 .set .lt{font-size:15px}.set .lt small{display:block;font-size:12px;color:var(--mute)}
-.set .inf{white-space:pre-line}.ibx .inf{white-space:pre-line;margin-top:4px}#hinwL .ibx{font-size:13px}#ampDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#ampL{overflow-y:auto;min-height:0;flex:1 1 auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain}#dsDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#dsL{overflow-y:auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain;font-size:14px}#dsL p{margin:0 0 8px}.tag.mh{background:var(--chip);color:var(--acc);cursor:pointer}#ampL .ibx{display:block}.jwr{padding:6px 0;border-bottom:1px solid var(--line)}.jwr small{display:block;font-size:12px;color:var(--mute)}.jwr.w small{color:var(--bad);font-weight:600}.jwr.o small{color:var(--mute);font-style:italic}.note.warn{color:var(--bad)}.set input[type=date]{display:block;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}.set{min-width:0}.set>*{min-width:0}
+.set .inf{white-space:pre-line}.ibx .inf{white-space:pre-line;margin-top:4px}#hinwL .ibx{font-size:13px}#ampDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#ampL{overflow-y:auto;min-height:0;flex:1 1 auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain}#dsDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#dsL{overflow-y:auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain;font-size:14px}#dsL p{margin:0 0 8px}.dsd{border-top:1px solid var(--line);padding:6px 0}.dsd summary{font-weight:700;cursor:pointer;padding:4px 0;color:var(--navy2)}.dsd p{font-size:13px}.tag.mh{background:var(--chip);color:var(--acc);cursor:pointer}#ampL .ibx{display:block}.jwr{padding:6px 0;border-bottom:1px solid var(--line)}.jwr small{display:block;font-size:12px;color:var(--mute)}.jwr.w small{color:var(--bad);font-weight:600}.jwr.o small{color:var(--mute);font-style:italic}.note.warn{color:var(--bad)}.set input[type=date]{display:block;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}.set{min-width:0}.set>*{min-width:0}
 .set input,.set select{width:100%;font-size:17px;text-align:right;background:var(--input);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:6px 10px}
 .set select{text-align:left}
 .ylist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -507,13 +507,24 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 </div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
 <div class="dlg" id="dsDlg"><div class="box">
-  <p style="font-size:17px;margin:0 0 6px;font-weight:700">🔒 Datenschutz</p>
+  <p style="font-size:17px;margin:0 0 6px;font-weight:700">🔒 Datenschutz und Haftung</p>
   <div id="dsL" class="dsl">
-    <p><b>Deine Eingaben bleiben auf diesem Gerät.</b> Dienstzeiten, Urlaub, Zulagen, Gehalt, Steuerangaben und Termine speichert die App nur im Speicher dieses Handys. Es gibt kein Konto und keinen Server. Nichts wird an deine Dienststelle, an den Entwickler oder an andere übertragen.</p>
-    <p><b>Keine Werbung, kein Tracking, keine Auswertung.</b></p>
-    <p><b>Was trotzdem übers Internet läuft:</b> Die App selbst wird wie jede Webseite von GitHub Pages geladen, der Anbieter sieht dabei deine IP-Adresse. Nur wenn du Schulferien anzeigen lässt, Sport einschaltest oder unter ⚙︎ „Online-Daten“ auf „Aktualisieren“ tippst, holt die App öffentliche Daten: Schulferien und Feiertage von openholidaysapi.org (gesendet wird nur dein Bundesland und der Zeitraum), Fußball von api.openligadb.de und Formel 1 von api.jolpi.ca. Deine Eingaben werden dabei nie mitgeschickt.</p>
-    <p><b>Daten verlassen das Gerät nur, wenn du es selbst tust:</b> PDF teilen, Dienste in den Kalender übernehmen oder eine Sicherung speichern.</p>
-    <p><b>Wichtig:</b> Löschst du die App oder die Website-Daten im Browser, sind deine Einträge weg. Deshalb regelmäßig unter ⚙︎ → „Sicherung“ sichern.</p>
+    <p><b>Kurz gesagt:</b> Deine Eingaben bleiben auf diesem Gerät. Es gibt kein Konto und keinen Server, nichts wird an die Dienststelle, an den Herausgeber oder an andere übertragen. Keine Werbung, kein Tracking. Was du selbst verschickst (PDF, Kalender, Sicherung), verschickst du in eigener Verantwortung.</p>
+    <details class="dsd"><summary>Datenschutzerklärung</summary>
+      <p><b>1. Verantwortlicher.</b> Herausgeber dieser App ist der Betreiber des GitHub-Kontos „lohrumt-blip“ (github.com/lohrumt-blip). Die App ist ein privates, kostenloses Hilfsmittel und kein Angebot des Dienstherrn.</p>
+      <p><b>2. Keine Datenerhebung durch den Herausgeber.</b> Alles, was du einträgst (Dienstzeiten, Abwesenheiten, Zulagen, Gehalt, Steuerangaben, Termine, persönliche Angaben), wird ausschließlich im Speicher deines Browsers auf diesem Gerät abgelegt (localStorage, Offline-Speicher). Der Herausgeber kann diese Daten weder sehen noch abrufen. Dieses Speichern auf deinem Gerät ist unbedingt erforderlich, damit die App die von dir gewünschte Funktion erfüllen kann, und braucht deshalb keine gesonderte Einwilligung (§ 25 Abs. 2 Nr. 2 TDDDG). Es gibt keine Cookies zu Werbe- oder Analysezwecken, kein Tracking und keine Auswertung.</p>
+      <p><b>3. Bereitstellung der App (Hosting).</b> Die App wird über GitHub Pages ausgeliefert (GitHub B.V., Amsterdam, bzw. GitHub, Inc., USA, ein Unternehmen von Microsoft). Beim Aufruf verarbeitet GitHub technisch notwendige Verbindungsdaten wie deine IP-Adresse, Zeitpunkt und abgerufene Datei, unter anderem zur Sicherheit des Dienstes. Dabei kann eine Übermittlung in die USA erfolgen. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO). Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer sicheren Bereitstellung). Einzelheiten stehen in der Datenschutzerklärung von GitHub.</p>
+      <p><b>4. Optionale öffentliche Daten.</b> Nur wenn du Schulferien anzeigen lässt, Sport einschaltest oder unter ⚙︎ „Online-Daten“ auf „Aktualisieren“ tippst, ruft die App öffentliche Daten ab: Ferien und Feiertage bei openholidaysapi.org (gesendet werden nur Bundesland und Zeitraum), Fußball bei api.openligadb.de, Formel 1 bei api.jolpi.ca. Diese Anbieter sehen dabei deine IP-Adresse. Deine Eingaben werden nie mitgeschickt. Rechtsgrundlage ist deine Einwilligung durch das Einschalten (Art. 6 Abs. 1 lit. a DSGVO). Ausschalten beendet die Abrufe.</p>
+      <p><b>5. Speicherdauer und Löschung.</b> Die Daten bleiben auf dem Gerät, bis du sie löschst: über ⚙︎ → „Sicherung“, durch Löschen der Website-Daten im Browser oder durch Entfernen der App vom Home-Bildschirm samt Website-Daten.</p>
+      <p><b>6. Deine Rechte.</b> Du hast nach der DSGVO das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21) sowie auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde (Art. 77). Da der Herausgeber keine Daten von dir hat, betreffen diese Rechte praktisch nur GitHub und die unter 4. genannten Anbieter. Deine eigenen Daten kannst du in der App jederzeit selbst ändern, sichern und löschen.</p>
+      <p><b>7. Stand.</b> Dezember 2026. Ändert sich, was die App überträgt, wird dieser Text angepasst.</p>
+    </details>
+    <details class="dsd"><summary>Haftung und Weitergabe von Daten</summary>
+      <p><b>Weitergabe in eigener Verantwortung.</b> Mit „PDF“, „In den Kalender übernehmen“, „Sicherung speichern“ oder dem Teilen-Menü gibst du Daten selbst aus der App heraus, etwa per Mail, Messenger, Cloud, Drucker oder Kalender. Wohin du sie schickst und wer sie dann sieht, entscheidest du allein. Dafür bist du selbst verantwortlich, auch für die Einhaltung dienstlicher Vorgaben. Mail-, Kalender- und Cloud-Dienste verarbeiten die Daten nach ihren eigenen Bedingungen.</p>
+      <p><b>Berechnungen ohne Gewähr.</b> Die App ist eine Hilfe zur eigenen Kontrolle und keine Rechts-, Steuer- oder Besoldungsberatung. Verbindlich sind allein die Festsetzungen der Dienststelle, Personalstelle und Bezügestelle. Für Richtigkeit, Vollständigkeit und Aktualität der Berechnungen und Sätze wird keine Gewähr übernommen.</p>
+      <p><b>Haftung.</b> Die App wird unentgeltlich überlassen. Eine Haftung für Schäden aus ihrer Nutzung, aus Rechenfehlern, aus Datenverlust oder aus der Weitergabe von Daten ist ausgeschlossen, soweit das gesetzlich zulässig ist. Das gilt nicht bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit.</p>
+      <p><b>Datensicherung.</b> Für die Sicherung deiner Daten bist du selbst verantwortlich. Löschst du die App oder die Website-Daten, sind die Einträge ohne Sicherung verloren.</p>
+    </details>
   </div>
   <div class="row" style="margin-top:10px"><button class="btn pri small" id="dsOk" style="flex:1">Verstanden</button></div>
 </div></div>
@@ -540,12 +551,13 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   <button class="btn pri" id="calDir" style="width:100%;margin-top:12px" hidden>📅 Direkt im iPhone-Kalender öffnen</button>
   <div class="row" style="margin-top:8px"><button class="btn small" id="calNo">Abbrechen</button><button class="btn small" id="calGo" style="flex:1">Übernehmen</button></div>
   <ol class="calsteps"><li><b>Direkt öffnen:</b> das iPhone fragt „Alle hinzufügen“. Danach mit „Fertig“ zurück, ggf. die App neu öffnen.</li><li><b>Teilen (Mail):</b> an dich selbst schicken, in der Mail den Anhang antippen, „Alle hinzufügen“. Geht auch mit „Nachrichten“ an dich selbst. <b>Android:</b> Kalender-App wählen.</li></ol>
+  <p class="note" style="margin:6px 0 0">Was du in deinen Kalender oder an andere weitergibst, verantwortest du selbst.</p>
   <p class="note" style="margin:6px 0 0">Die Vorschau aus „In Dateien sichern“ kann nichts hinzufügen, die bitte nicht nehmen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage.</p>
 </div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261213m"></script>
-<script src="app.js?v=20261213m"></script>
+<script src="calc.js?v=20261213n"></script>
+<script src="app.js?v=20261213n"></script>
 </body>
 </html>
