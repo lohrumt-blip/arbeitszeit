@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.77";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Zuschlag Hinausschieben des Ruhestands (§ 7a BBesG)";
+const APP_VERSION = "Version 1.78";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Ruhestand hinausschieben: ausführliche Infos";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1295,11 +1295,11 @@ const GROUPS = [
   ["Urlaub, Zusatzurlaub Abs. 2 und Termine", [["set_urlaub", "Urlaubsanspruch pro Jahr (Tage)", "§ 5 Abs. 1 EUrlV"], ["set_zunacht2", "Abs. 2: Nachtstd. je Urlaubstag", "ohne Wechseldienst"], ["set_zumax2", "Abs. 2: Übertrag ins Folgejahr höchstens", ""], ["set_zumaxtage", "Zusatzurlaub höchstens pro Jahr (Tage)", ""], ["set_zuextra", "Weitere Zusatzurlaubstage von Hand", "zusätzlich zu Abs. 5"], ["set_tsport", "Sport – Soll pro Jahr", ""], ["set_tschiess", "Schießen – Soll pro Jahr", ""], ["set_ttest", "Schießtest – Soll pro Jahr", ""], ["set_tetr", "Einsatztraining – Soll pro Jahr", ""]]]];
 // 1.77: Zuschlag bei Hinausschieben des Ruhestands (§ 7a BBesG i. V. m. § 53 BBG)
 GROUPS.push(["Hinausschieben des Ruhestands", [
-  ["set_hr", "Zuschlag berechnen", "§ 7a Abs. 1 BBesG: wer den Ruhestand nach § 53 BBG hinausschiebt, bekommt 10 % des Grundgehalts – steuerpflichtig, nicht ruhegehaltfähig · wirkt nur mit „Gehalt mitrechnen = Ja“ (Grundgehalt unter Einkommen)", ["Nein", "Ja"]],
-  ["set_hrab", "Zuschlag ab", "erster Tag des Monats nach Erreichen der Altersgrenze – frühestens, wenn der Höchstruhegehaltssatz (71,75 %) erreicht ist", "date"],
-  ["set_hrbis", "Zuschlag bis (optional)", "letzter Tag vor dem Ruhestand · leer = ohne Ende", "date"],
-  ["set_hrsatz", "Zuschlag (% des Grundgehalts)", "§ 7a Abs. 1 BBesG: 10"],
-  ["set_hr2", "Weitere 5 % nach § 7a Abs. 2", "nur mit Entscheidung der obersten Dienstbehörde (besonderes öffentliches Interesse)", ["Nein", "Ja"]]]]);
+  ["set_hr", "Zuschlag berechnen", "Was ist das? Wer später in den Ruhestand geht, bekommt nach § 7a Abs. 1 BBesG einen Zuschlag von 10 % des Grundgehalts.\nVoraussetzung: Der Ruhestand wird nach § 53 Abs. 1 bis 3 BBG hinausgeschoben, das heißt auf deinen Antrag hin um bis zu 3 Jahre. Dafür muss ein dienstliches Interesse bestehen, und du musst mindestens die Hälfte der regelmäßigen Arbeitszeit arbeiten. Den Antrag stellst du spätestens 6 Monate vor der Altersgrenze.\nDer Zuschlag ist steuerpflichtig, zählt aber nicht fürs Ruhegehalt. Es gibt ihn nicht zusätzlich zum Altersteilzeit-Zuschlag (§ 6 Abs. 2 BBesG) und nicht zusammen mit einem Zuschlag nach § 6 Abs. 3 BBesG.\nIn der App: Er erscheint als eigene Zeile beim Gehalt und fließt in Steuerbrutto, Lohnsteuer und Monatsabrechnung ein. Er wirkt nur, wenn unter „Einkommen“ „Gehalt mitrechnen = Ja“ steht und dein Grundgehalt eingetragen ist.", ["Nein", "Ja"]],
+  ["set_hrab", "Zuschlag ab", "Ab wann? Ab dem Monat nach Erreichen der gesetzlichen Altersgrenze. Hast du dann aber den Höchstruhegehaltssatz von 71,75 % noch nicht erreicht, beginnt der Zuschlag erst im Monat nach Erreichen dieses Satzes.\nWann du den Höchstsatz erreichst, steht in deiner Versorgungsauskunft. Die bekommst du bei der Versorgungsstelle oder im Bescheid zum Hinausschieben.\nTrag hier den ersten Tag dieses Monats ein. Die App rechnet ab diesem Monat.", "date"],
+  ["set_hrbis", "Zuschlag bis (optional)", "Bis wann? Der Zuschlag läuft, solange der Ruhestand hinausgeschoben ist, also bis zum letzten Diensttag. Danach beginnt der Ruhestand.\nTrag hier den letzten Diensttag ein. Lässt du das Feld leer, rechnet die App den Zuschlag ohne Ende weiter.", "date"],
+  ["set_hrsatz", "Zuschlag (% des Grundgehalts)", "Der gesetzliche Satz nach § 7a Abs. 1 BBesG ist 10 %. Grundlage ist das Grundgehalt, das du unter „Einkommen“ eingetragen hast. Bei Teilzeit ist das schon das gekürzte Grundgehalt.\nNur ändern, wenn sich das Gesetz ändert. Bekommst du nur die 5 % nach Abs. 2 (siehe unten), trag hier 0 ein."],
+  ["set_hr2", "Weitere 5 % nach § 7a Abs. 2", "Was ist das? Nach § 7a Abs. 2 BBesG gibt es zusätzlich 5 % des Grundgehalts, insgesamt also 15 %.\nVoraussetzung ist eine förmliche Entscheidung der obersten Dienstbehörde, beim Zoll also des Bundesministeriums der Finanzen, oder einer Stelle, die es dafür bestimmt hat. Diese Stelle muss festlegen, dass gerade deine Funktion weiter wahrgenommen werden muss, um ein Ergebnis zu erreichen, das\n1. im besonderen öffentlichen Interesse liegt,\n2. unaufschiebbar und zeitgebunden ist und\n3. im Inland erreicht werden soll.\nGedacht ist das für Ausnahmefälle, zum Beispiel ein wichtiges Projekt, das nur du mit deinem Wissen termingerecht zu Ende bringen kannst. Ein normales Hinausschieben reicht dafür nicht.\nDiese 5 % gibt es ab dem Monat nach Erreichen der Altersgrenze, auch wenn der Höchstruhegehaltssatz noch nicht erreicht ist. Auch dieser Zuschlag ist steuerpflichtig und zählt nicht fürs Ruhegehalt.\nNur auf Ja stellen, wenn diese Entscheidung schriftlich vorliegt. Sie steht dann auch auf deiner Bezügemitteilung.", ["Nein", "Ja"]]]]);
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
@@ -1324,7 +1324,7 @@ function fillSettings() {
       const ctl = Array.isArray(opts) ? `<select data-s="${n}">${opts.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
         : opts === "date" ? `<input type="date" data-s="${n}" value="${esc(v)}">`
         : `<input data-s="${n}" ${opts === "text" ? (n === "name" ? 'autocomplete="name"' : 'autocomplete="off"') : 'inputmode="decimal"'} value="${esc(v)}" placeholder="${esc(DEFAULTS[n] || "")}">`;
-      return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? ` <button class="ib" data-ib aria-label="Info zu ${esc(l)}">i</button><small class="inf">${esc(info)}</small>` : ""}</div>${ctl}</div>`;
+      return `<div class="set"${opts === "text" || opts === "date" || n === "set_bl" || (info && info.length > 200) ? ' style="grid-template-columns:1fr"' : ""}><div class="lt">${esc(l)}${info ? ` <button class="ib" data-ib aria-label="Info zu ${esc(l)}">i</button><small class="inf">${esc(info)}</small>` : ""}</div>${ctl}</div>`;
   };
   const sich = `<p class="note" style="margin:0 0 10px">Alle Monate und Einstellungen als Datei sichern oder auf ein neues Handy übertragen.</p>
     <div class="grid2"><button class="btn" id="bkSave">Sicherung speichern</button><button class="btn" id="bkLoad">Sicherung laden</button></div>
@@ -2701,7 +2701,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213g"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213h"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
