@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.84";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Datenschutzerklärung und Haftung";
+const APP_VERSION = "Version 1.85";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Hinweise: was fehlt bis zum nächsten Zusatzurlaubstag";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -765,6 +765,7 @@ function hinweise(Y, vj) {
   { const A = satzAbweichung(); if (A.length) L.push(`<b>Zulagensätze prüfen:</b> ${A.map(([k, l, ist, soll]) => `${esc(l)} steht auf ${esc(ist)} €, amtlich ${esc(soll)} €`).join("; ")} (Stand ${SAETZE_STAND}). <button class="lnk" data-satzfix>Amtliche Sätze übernehmen</button>`); }
   { const gr = mehrGrenze(), S0 = calcMonth(cur.y, cur.m).S;
     if (setting("set_mehr") !== "Nein" && S0.saldo > gr + 1e-9) L.push(`<b>Mehrarbeit?</b> Im ${MONATE_ANZ[cur.m - 1]} ${deS(S0.saldo)} Std. über dem Soll, also mehr als ${nf(gr)} Std. War das angeordnet oder genehmigt, hast du Anspruch auf Freizeitausgleich für alle Stunden (§ 88 BBG). <span class="ibx">Was heißt das? <button class="ib" data-ib aria-label="Info Mehrarbeit">i</button><small class="inf">${esc(ITEM.set_mehr[2])}</small></span>`); }
+  zuFortschritt(cur.y, cur.m).forEach(x => L.push(x));
   if (cur.m === 12 || cur.m === 1) { const J = cur.m === 12 ? cur.y + 1 : cur.y; L.push(`<b>Jahreswechsel:</b> <button class="lnk" data-jw="${J}">Überträge von ${J - 1} nach ${J} prüfen ›</button>`); }
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
   return L;
@@ -1702,6 +1703,36 @@ function urlaubBloecke(y, art) {
 $("konto").addEventListener("click", e => { const k = e.target.closest("[data-urlt]"); if (!k) return; e.stopPropagation(); e.preventDefault(); const box = $("urlx"), auf = !box.classList.contains("auf"); box.classList.toggle("auf", auf); k.setAttribute("aria-expanded", auf); }, true);
 // 1.61: Ampel-Kacheln antippen → Einzelheiten (Dienstpaare, Urlaub, F-Tage)
 $("konto").addEventListener("click", e => { const k = e.target.closest("[data-amp]"); if (!k) return; e.stopPropagation(); e.preventDefault(); ampOeffnen(k.dataset.amp); }, true);
+// 1.85: Fortschritt Zusatzurlaub § 12 EUrlV im Hinweisfenster: was fehlt noch für das nächste Dienstpaar,
+// wie viele Nachtstunden fehlen bis zum nächsten (halben) Zusatzurlaubstag
+function paarBedarf(S) {
+  const set = S.set, st = S.starts || [], jetzt = window.dienstpaare(st, set);
+  const hm = x => pad2(Math.floor(x + 1e-6) % 24) + ":" + pad2(Math.round((x - Math.floor(x + 1e-6)) * 60));
+  const ok = []; for (let q = 0; q < 96; q++) { const x = q / 4; if (window.dienstpaare(st.concat([x]), set) > jetzt) ok.push(x); }
+  if (!ok.length) return {zwei: true};
+  const R = []; ok.forEach(x => { const l = R[R.length - 1]; if (l && Math.abs(x - l[1] - 0.25) < 1e-6) l[1] = x; else R.push([x, x]); });
+  const frueh = ok.every(x => x < 12), spaet = ok.every(x => x >= 12);
+  return {art: frueh ? "Frühdienst" : spaet ? "Spätdienst" : "passender Dienst", zeiten: R.slice(0, 2).map(([v, b]) => v === b ? hm(v) : hm(v) + "–" + hm(b)).join(" oder ")};
+}
+function zuFortschritt(y, m) {
+  const L = [], {S} = calcMonth(y, m), set = S.set; if (!S.starts || !S.starts.length) return L;
+  const Y = calcYear(y, 0, m), W = Y.zu.zuW[m - 1], n2 = Y.zu.n2, voll = Y.zu.t25 + Y.zu.t27 >= Y.zu.maxT;
+  const paareOk = S.paare >= set.paare, monatVorbei = new Date() > new Date(y, m, 0, 23, 59);
+  let p = `<b>Dienstpaare:</b> ${S.paare} von ${nf(set.paare)}`;
+  if (paareOk) p += ` ✔ – Wechseldienst im ${MONATE_ANZ[m - 1]} erfüllt.`;
+  else if (!monatVorbei) { const B = paarBedarf(S); p += ` – noch ${set.paare - S.paare} ${set.paare - S.paare === 1 ? "Paar" : "Paare"}. ` + (B.zwei ? `Für das nächste Paar fehlen noch zwei Dienste: ein früher und ein später (Beginn ${nf(set.wzMin)}–${nf(set.wzMax)} Std. auseinander).` : `Für das nächste Paar fehlt noch ein ${B.art} mit Beginn ${B.zeiten} Uhr.`); }
+  else p += ` – im ${MONATE_ANZ[m - 1]} nicht erreicht.`;
+  L.push(p);
+  const haben1 = (calcMonth(y, m).carry.zuvor || 0) + S.nacht, ziel1 = set.zuNacht;
+  let n = `<b>Nachtstunden für Zusatzurlaub:</b> `;
+  if (voll) n += `Höchstgrenze von ${nf(Y.zu.maxT)} Tagen für ${y} ist erreicht.`;
+  else if (paareOk) n += S.zuHalb ? `${de(S.nacht)} Std. im ${MONATE_ANZ[m - 1]} – der ½ Tag für diesen Monat ist sicher ✔ (Übertrag ${de(S.zuUeb)} Std.).`
+    : `${de(haben1)} von ${nf(ziel1)} Std. (mit Übertrag) – noch <b>${de(ziel1 - haben1)} Std.</b> bis zum nächsten ½ Tag (§ 12 Abs. 1).`;
+  else { const P = W ? W.P : 0; n += `${de(P)} von ${nf(n2)} Std. gesammelt – noch <b>${de(Math.max(0, n2 - P))} Std.</b> bis zum nächsten ganzen Tag (§ 12 Abs. 2, zählt in Monaten ohne ${nf(set.paare)} Paare).`
+    + (!monatVorbei ? ` Mit ${nf(set.paare)} Paaren zählt der Monat nach Abs. 1: dann fehlen noch ${de(Math.max(0, ziel1 - haben1))} Std. bis zum ½ Tag.` : ""); }
+  L.push(n);
+  return L;
+}
 // 1.79: Jahreswechsel-Check – was wird von J−1 nach J übernommen? Von Hand eingetragene Werte haben immer Vorrang.
 function jwOeffnen(J) {
   memo.clear(); const yi = yearIn(J), man = state.years[J] || {}, vjDa = yearHasData(J - 1);
@@ -2738,7 +2769,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213n"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213o"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
