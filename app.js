@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.74";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Länger gemacht (Verlängerung in 0,5-Std.-Schritten)";
+const APP_VERSION = "Version 1.75";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Länger gemacht mit Tagesstunden gesamt";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -931,8 +931,10 @@ function fillDay(keepInputs) {
   });
   { const v = vlStd(d), hatZ = (d.b1 && d.e1) || (d.b2 && d.e2), dv = mitVl(d), f = d.b2 && d.e2 ? "e2" : "e1";
     $("vlBox").hidden = !hatZ && !v; $("vlBox").classList.toggle("on", !!v);
-    $("vlV").textContent = v ? "+" + v.toFixed(1).replace(".", ",") + " Std." : "0,0 Std.";
-    $("vlN").textContent = v && dv !== d ? "Ende jetzt " + dv[f] + " Uhr" : "unverhofft länger"; }
+    $("vlV").textContent = v ? "+" + v.toFixed(1).replace(".", ",") : "0,0";
+    $("vlN").textContent = v && dv !== d ? "Ende jetzt " + dv[f] : "unverhofft länger";
+    let g = null; try { const r = calcMonth(cur.y, cur.m).det[openDay]; if (r && hatZ) g = r.ist; } catch (e) {}
+    $("vlG").textContent = g == null ? "–" : g.toFixed(2).replace(".", ","); }
   $("mid1").textContent = m.join(" "); $("mid1").className = "note" + (m.some(x => x.includes("fehlt")) ? " warn" : "");
   // Gespeicherte Dienstzeiten (für alle Monate, nach Uhrzeit sortiert; lange drücken = löschen)
   $("presets").innerHTML = zeitenListe().sort((a, b) => (vorlage(a).n ? 0 : 1) - (vorlage(b).n ? 0 : 1)).map(x => { const v = vorlage(x); return `<button data-p="${esc(x)}"${v.n ? ' class="vn"' : ""}>${v.n ? `<b>${esc(v.n)}</b> ` : ""}${esc(x)}${v.art ? " · " + esc(artName(v.art)) : ""}</button>`; }).join("");
@@ -2679,7 +2681,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213d"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213e"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
