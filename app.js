@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.88";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Jahreswechsel ohne F-Tage";
+const APP_VERSION = "Version 1.89";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Datumssuche unter dem Kalender";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -2115,6 +2115,62 @@ $("calDir").onclick = () => {
   $("calDlg").classList.remove("open"); calDirekt(r);
 };
 $("calBtn2").onclick = calOpen;
+// 1.89: Datumssuche unter dem Kalender – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
+const SU_MON = { jan: 1, jän: 1, jaen: 1, feb: 2, mär: 3, maer: 3, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
+const SU_ORD = (() => { const b = ["", "erst", "zweit", "dritt", "viert", "fünft", "sechst", "siebt", "acht", "neunt", "zehnt", "elft", "zwölft", "dreizehnt", "vierzehnt", "fünfzehnt", "sechzehnt", "siebzehnt", "achtzehnt", "neunzehnt", "zwanzigst"], o = {};
+  b.forEach((w, i) => { if (w) o[w] = i; }); ["ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"].forEach((u, i) => o[u + "undzwanzigst"] = 21 + i);
+  o["dreißigst"] = 30; o["dreissigst"] = 30; o["einunddreißigst"] = 31; o["einunddreissigst"] = 31; o["siebent"] = 7; return o; })();
+function suchDatum(txt) {
+  let s = String(txt || "").toLowerCase().trim().replace(/[,]/g, " ").replace(/\s+/g, " ");
+  if (!s) return null;
+  const h = new Date(); h.setHours(12, 0, 0, 0);
+  const rel = { heute: 0, gestern: -1, vorgestern: -2, morgen: 1, übermorgen: 2 };
+  if (s in rel) { h.setDate(h.getDate() + rel[s]); return {y: h.getFullYear(), m: h.getMonth() + 1, t: h.getDate()}; }
+  s = s.replace(/^(am|der|den|vom|tag) /, "");
+  // Ordinalwörter (Diktat): „erster“, „einundzwanzigsten“ …
+  s = s.replace(/[a-zäöüß]+/g, w => { const st = w.replace(/(en|er|es|em|e)$/, ""); return SU_ORD[st] != null ? SU_ORD[st] + "." : w; });
+  let d, m, y, r;
+  if ((r = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +r[1]; m = +r[2]; d = +r[3]; }
+  else if ((r = s.match(/^(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*(?:[.\/-]\s*(\d{2}|\d{4})?)?\.?$/))) { d = +r[1]; m = +r[2]; y = r[3]; }
+  else if ((r = s.match(/^(\d{1,2})\s*\.?\s*([a-zäöü]+)\.?\s*(\d{2}|\d{4})?$/))) { d = +r[1]; y = r[3];
+    const k = r[2].replace("ä", "ä"); m = SU_MON[k.slice(0, 4)] || SU_MON[k.slice(0, 3)] || null; if (!m) return null; }
+  else if ((r = s.match(/^(\d{2})(\d{2})(\d{2}|\d{4})$/))) { d = +r[1]; m = +r[2]; y = r[3]; }
+  else return null;
+  if (y == null || y === "") y = cur.y; else { y = +y; if (y < 100) y += y < 80 ? 2000 : 1900; }
+  if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= new Date(y, m, 0).getDate()) || y < 1990 || y > 2100) return null;
+  return {y, m, t: d};
+}
+function suchZeig(f) {
+  const E = $("suchE"); E.hidden = false; E.className = "";
+  if (!f) { E.className = "f"; E.innerHTML = "Datum nicht erkannt. Beispiele: 1.2.2026 · 01.02.26 · 1. Februar 2026"; return; }
+  const {y, m, t} = f, md = monthData(y, m), d = (md && md.days && md.days[t]) || {}, p = "r" + t + "_";
+  let out = {}, det = {}; try { const c = calcMonth(y, m); out = c.out; det = c.det; } catch (e) {}
+  const WTL = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], dt = new Date(y, m - 1, t);
+  const hasT = (d.b1 && d.e1) || (d.b2 && d.e2), art = d.art || "", z = [];
+  if (hasT) { const dv = mitVl(d); z.push((art && art !== "Dienst" ? artName(art) + " " : "") + [dv.b1 && dv.e1 ? dv.b1 + "–" + dv.e1 : "", dv.b2 && dv.e2 ? dv.b2 + "–" + dv.e2 : ""].filter(Boolean).join(" · ") + (dv !== d ? " (" + vlTxt(d) + ")" : "")); }
+  else if (art && art !== "Dienst") z.push(artName(art));
+  if (d.pause && d.pause !== "0" && hasT) z.push("Pause " + d.pause);
+  if (out[p + "netto"]) z.push("Ist " + out[p + "netto"] + " Std.");
+  if (out[p + "saldo"]) z.push("Saldo " + String(out[p + "saldo"]).replace("-", "−"));
+  if (out[p + "nacht"]) z.push("Nacht " + out[p + "nacht"]);
+  if (out[p + "tg"]) z.push("Tagegeld");
+  if (d.termin) z.push("Termin: " + d.termin);
+  if (det[t] && det[t].sport) z.push("Sporttreff " + nf(det[t].sport) + " Std.");
+  if (det[t] && det[t].hundUeb) z.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
+  const leer = !hatEintrag(d);
+  E.innerHTML = `<div class="sk"><b>${esc(WTL[dt.getDay()] + ", " + pad2(t) + "." + pad2(m) + "." + y)}</b><small>${esc(out[p + "feiertag"] || "")}</small></div>`
+    + (leer ? `<div class="sm">Kein Eintrag an diesem Tag.</div>` : `<div class="sz">${z.map(x => `<span>${esc(x)}</span>`).join(" · ")}</div>`)
+    + (d.bem ? `<div class="sm">✎ ${esc(d.bem)}</div>` : "")
+    + `<div class="sa"><button class="btn small" data-sgo="1">Tag öffnen</button><button class="btn ghost small" data-sgo="2">Zum Monat</button><button class="btn ghost small" data-sgo="0" aria-label="Schließen">✕</button></div>`;
+  E.dataset.y = y; E.dataset.m = m; E.dataset.t = t;
+}
+$("suchF").addEventListener("submit", e => { e.preventDefault(); suchZeig(suchDatum($("suchI").value)); $("suchI").blur(); });
+$("suchE").addEventListener("click", e => { const b = e.target.closest("[data-sgo]"); if (!b) return; const E = $("suchE"), k = b.dataset.sgo;
+  if (k === "0") { E.hidden = true; $("suchI").value = ""; return; }
+  cur = {y: +E.dataset.y, m: +E.dataset.m}; render();
+  if (k === "1") openDayFn(+E.dataset.t);
+  else { const el = document.querySelector(`#list .day[data-t="${E.dataset.t}"]`); if (el) el.scrollIntoView({block: "center"}); } });
+
 // Kalenderdatei weitergeben. iPhone: Web-Apps dürfen nicht direkt in den Kalender schreiben (data:/blob:-Links blockt iOS) –
 // zuverlässig ist: Teilen-Menü → Mail an sich selbst → Anhang antippen → „Alle hinzufügen“.
 // Wichtig: Safari/iOS lehnt beim Teilen manche Dateitypen ab (canShare = false) – dann landete die Datei bisher im
@@ -2769,7 +2825,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213r"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213s"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;

@@ -133,6 +133,8 @@ body.x-weTog #list{margin-top:12px}
 .tin input::-webkit-calendar-picker-indicator{display:none}
 .presets{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
 .presets button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-size:15px;font-weight:600;white-space:nowrap}
+.such{display:flex;gap:8px;margin-top:12px;align-items:center}.such input{flex:1 1 auto;min-width:0;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);-webkit-appearance:none;appearance:none}.such .btn{flex:none;white-space:nowrap}
+#suchE{background:var(--card);border-radius:14px;padding:10px 12px;margin-top:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:14px}#suchE .sk{display:flex;justify-content:space-between;gap:8px;align-items:baseline}#suchE .sk b{white-space:nowrap}#suchE .sk small{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#suchE .sz{margin-top:4px}#suchE .sz span{white-space:nowrap}#suchE .sm{color:var(--mute);font-size:13px;margin-top:4px}#suchE .sa{display:flex;gap:8px;margin-top:8px}#suchE .sa .btn{flex:1;white-space:nowrap}#suchE .sa .btn[data-sgo="0"]{flex:none;min-width:44px}#suchE.f{color:var(--bad)}
 .note{font-size:13px;color:var(--mute);margin-top:6px}
 .note.warn{color:var(--acc);font-weight:600}
 .fld{display:block;margin-bottom:10px}
@@ -318,6 +320,8 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   <button class="hinw prow" id="planCard" hidden aria-label="Urlaubsplaner öffnen"><span>🌴 Urlaubsplaner</span><b class="chev">›</b></button>
   <div class="hint hrow"><button id="weTog" class="btn ghost small"></button></div>
   <div class="list" id="list"></div>
+  <form class="such" id="suchF" autocomplete="off"><input id="suchI" type="text" inputmode="text" enterkeyhint="search" placeholder="🔍 Tag suchen, z. B. 1.2.2026" aria-label="Tag suchen (Datum)"><button class="btn ghost small" type="submit">Suchen</button></form>
+  <div id="suchE" hidden></div>
   <button class="btn" id="calBtn2" style="width:100%;margin-top:12px">📅 Monat in den Kalender übernehmen</button>
   <p class="sync" id="sync"></p>
 </main>
@@ -557,7 +561,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261213r"></script>
-<script src="app.js?v=20261213r"></script>
+<script src="calc.js?v=20261213s"></script>
+<script src="app.js?v=20261213s"></script>
 </body>
 </html>
