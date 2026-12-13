@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.78";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Ruhestand hinausschieben: ausführliche Infos";
+const APP_VERSION = "Version 1.79";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Jahreswechsel-Check und Mehrarbeits-Hinweis";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -30,7 +30,7 @@ function dhUmziehen() {
 }
 // Zusätzliche Werte wie in der Excel (Einstellungen C9, C80–C83, Blatt Termine)
 Object.assign(DEFAULTS, {set_dj25: "350", set_dj40: "500", set_dj50: "600", set_djtage: "1", set_ruhe: "Ja", set_einfach: "Ja", set_ferien: "Nein", set_urlaub: "30", set_zunacht2: "100", set_zumax2: "100", set_zumaxtage: "6", set_zuextra: "0", set_gebjahr: "", arbeitszeit: "100", set_lst: "30", set_kist: "Ja", set_kistsatz: "8,2", set_soli: "0", set_dwzfrei: "Nein", set_stmodus: "Genau", set_stkl: "I", set_kfb: "0", set_stbrutto: "", set_lstref: "", set_pkv: "", set_kistland: "9", set_faktor: "", set_stfb: "", set_sf: "6,68", set_sa: "1,57", set_nacht: "3,15", set_fwe: "Sa, So und Feiertage", set_krplan: "Aus", set_hund: "Nein", set_hundort: "zu Hause", set_hundae1: "200", set_hundae2: "162", set_hundst: "steuerfrei", set_hundmin: "45", set_hundtage: "Diensttage",
-  set_bes: "Nein", set_hr: "Nein", set_hrab: "", set_hrbis: "", set_hrsatz: "10", set_hr2: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
+  set_bes: "Nein", set_mehr: "Ja", set_hr: "Nein", set_hrab: "", set_hrbis: "", set_hrsatz: "10", set_hr2: "Nein", set_besgr: "", set_gg: "", set_amtz: "Nein", set_az: "", set_polz: "Nein", set_pz: "", set_fzverh: "Nein", set_fz1: "", set_fzk: "Nein", set_fzkb: "",
   set_vlj: "Nein", set_vlag: "", set_bpfl: "", set_bfrei: "", set_sonstabz: "",
   set_tsport: "12", set_tschiess: "6", set_ttest: "1", set_tetr: "4", set_manni: "Ja", set_nfest: "", set_nfestbis: "8,25", set_mobil: "8,5", set_mobilpause: "30"});
 try { const raw = localStorage.getItem(LS); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
@@ -749,7 +749,7 @@ const SAETZE_STAND = "1.5.2026";
 const SAETZE = [["set_sf", "DuZ Sonn-/Feiertag", "6,68"], ["set_sa", "DuZ Samstag", "1,57"], ["set_nacht", "DuZ Nacht", "3,15"],
   ["set_dwzsatz", "Grundbetrag je Nachtstd. (wechselnde Zeiten)", "2,40"], ["set_dwzmax", "Grundbetrag höchstens/Monat", "108"], ["set_dwzerh", "Erhöhung 0–6 Uhr", "1"], ["set_dwzzus", "Zusatz Wochenende/Feiertag", "20"], ["set_tgsatz", "Tagegeld", "14"]];
 function satzAbweichung() { return SAETZE.filter(([k, , soll]) => Math.abs(num(setting(k)) - num(soll)) > 0.001).map(([k, l, soll]) => [k, l, setting(k), soll]); }
-$("hinwL").addEventListener("click", e => { if (!e.target.closest("[data-satzfix]")) return; e.preventDefault();
+$("hinwL").addEventListener("click", e => { const jw = e.target.closest("[data-jw]"); if (jw) { e.preventDefault(); jwOeffnen(+jw.dataset.jw); return; } if (!e.target.closest("[data-satzfix]")) return; e.preventDefault();
   satzAbweichung().forEach(([k, , , soll]) => state.settings[k] = soll); state.settingsT = Date.now(); persist("settings"); memo.clear(); render(); toast("Amtliche Zulagensätze übernommen."); });
 function hinweise(Y, vj) {
   const L = [], heute = new Date(), mBis = cur.y < heute.getFullYear() ? 12 : cur.m;
@@ -761,6 +761,9 @@ function hinweise(Y, vj) {
     if (R.length) L.push(`<b>Ruhezeit unter 11 Std.</b> (§ 5 Abs. 3 AZV) im ${MONATE_ANZ[cur.m - 1]}: ${R.join(", ")}.`); }
   const fb = fBilanz(cur.y, cur.m); if (fb > 0) L.push(`<b>F-Tage:</b> ${fText(fb)} (Wochenend-/Feiertagsdienste ohne F-Tag).`);
   { const A = satzAbweichung(); if (A.length) L.push(`<b>Zulagensätze prüfen:</b> ${A.map(([k, l, ist, soll]) => `${esc(l)} steht auf ${esc(ist)} €, amtlich ${esc(soll)} €`).join("; ")} (Stand ${SAETZE_STAND}). <button class="lnk" data-satzfix>Amtliche Sätze übernehmen</button>`); }
+  { const az = num(setting("arbeitszeit")), gr = 5 * (az > 0 && az <= 100 ? az / 100 : 1), S0 = calcMonth(cur.y, cur.m).S;
+    if (setting("set_mehr") !== "Nein" && S0.saldo > gr + 1e-9) L.push(`<b>Mehrarbeit?</b> Im ${MONATE_ANZ[cur.m - 1]} ${deS(S0.saldo)} Std. über dem Soll, also mehr als ${nf(gr)} Std. War das angeordnet oder genehmigt, hast du Anspruch auf Freizeitausgleich für alle Stunden (§ 88 BBG). <span class="ibx">Was heißt das? <button class="ib" data-ib aria-label="Info Mehrarbeit">i</button><small class="inf">${esc(ITEM.set_mehr[2])}</small></span>`); }
+  if (cur.m === 12 || cur.m === 1) { const J = cur.m === 12 ? cur.y + 1 : cur.y; L.push(`<b>Jahreswechsel:</b> <button class="lnk" data-jw="${J}">Überträge von ${J - 1} nach ${J} prüfen ›</button>`); }
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
   return L;
 }
@@ -1209,7 +1212,7 @@ function fillKont() {
   const det = (t, inner) => `<details><summary>${t} ›</summary>${inner}</details>`;
   const leer = `<p class="note" style="margin:4px 0">Leer lassen = automatisch. Nur eintragen, wenn du einen Stand von Hand vorgeben willst (z. B. beim Einstieg oder zum Angleichen an die Dienststelle).</p>`;
   const ueWarn = S.ueber > S.set.warn;
-  let h = `<div class="kt">
+  let h = `<button class="btn small" data-jwo="${m === 12 ? y + 1 : y}" style="width:100%;margin:0 0 10px">🔄 Jahreswechsel ${m === 12 ? y : y - 1} → ${m === 12 ? y + 1 : y} prüfen</button><div class="kt">
     <button class="a-ue" data-k="ue"><span class="lbl">Überstunden gesamt</span><b>${deS(S.ueber)}</b><small>Stand Ende ${MONATE_ANZ[m - 1]}</small></button>
     <button class="a-ur" data-k="ur"><span class="lbl">Resturlaub</span><b>${tg(K.ende)}</b><small>davon Zusatz ${nf(K.zuEnde)}</small></button>
     <button class="a-zu" data-k="zu"><span class="lbl">Zusatzurlaub erarbeitet ${y}</span><b>${nf(K.neu)} Tage</b><small>nehmbar ab ${y + 1}</small></button>
@@ -1253,7 +1256,7 @@ function openKont(y, m, ziel) { kY = y; kM = m; fillKont(); openSheet("kontS"); 
 $("kontBtn").onclick = () => openKont(cur.y, cur.m);
 $("kPrev").onclick = () => { if (--kM < 1) { kM = 12; kY--; } fillKont(); };
 $("kNext").onclick = () => { if (++kM > 12) { kM = 1; kY++; } fillKont(); };
-$("kBody").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) t.scrollIntoView({block: "start", behavior: "smooth"}); } });
+$("kBody").addEventListener("click", e => { const jo = e.target.closest("[data-jwo]"); if (jo) { jwOeffnen(+jo.dataset.jwo); return; } const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) t.scrollIntoView({block: "start", behavior: "smooth"}); } });
 $("kBody").addEventListener("change", e => {
   const i = e.target.closest("[data-c],[data-y]"); if (!i) return;
   const open = [...$("kBody").querySelectorAll("details")].map(d => d.open), top = $("kBody").scrollTop;
@@ -1267,7 +1270,7 @@ const GROUPS = [
   ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde / Beginn des Beamtenverhältnisses", "Für die Dienstjubiläen (25, 40, 50 Jahre) zählt die Dienstzeit, nicht die Behörde – ein Wechsel der Behörde oder Dienststelle unterbricht sie nicht. Am besten den Beginn des Beamtenverhältnisses eintragen.", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
-  ["Stunden", [["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
+  ["Stunden", [["set_mehr", "Hinweis bei Mehrarbeit über 5 Std. im Monat", "Wozu? Der Hinweis erinnert dich daran, dass du bei angeordneter oder genehmigter Mehrarbeit einen Anspruch auf Ausgleich haben kannst. So geht er nicht verloren.\nWas sagt das Gesetz? Nach § 88 BBG musst du ohne Vergütung über die regelmäßige Arbeitszeit hinaus Dienst tun, wenn zwingende dienstliche Verhältnisse das erfordern. Ist diese Mehrarbeit dienstlich angeordnet oder genehmigt und sind es im Monat mehr als 5 Stunden, bekommst du für die gesamte Mehrarbeit Dienstbefreiung, also Freizeitausgleich Stunde für Stunde. Bei Teilzeit sinkt die 5-Stunden-Grenze anteilig.\nFrist: Der Anspruch auf Dienstbefreiung verfällt nach einem Jahr (Ausschlussfrist).\nGeld statt Freizeit: Ist ein Ausgleich aus zwingenden dienstlichen Gründen nicht möglich, kann es Mehrarbeitsvergütung geben (§ 88 BBG, BMVergV). Voraussetzung: Die Mehrarbeit war schriftlich oder elektronisch angeordnet oder genehmigt und lag über 5 Stunden im Monat. Der Abfertigungsdienst der Zollverwaltung ist in der BMVergV ausdrücklich genannt. Der Satz je Stunde hängt von der Besoldungsgruppe ab (§ 4 BMVergV, Stand 2025 z. B. A 5–A 8 rund 18 €, A 9–A 12 rund 25 €). Ab 30 Minuten wird im Monat auf eine volle Stunde aufgerundet.\nWichtig: Die App sieht nur, dass du mehr als dein Soll gearbeitet hast. Ob das rechtlich Mehrarbeit ist, also angeordnet oder genehmigt, oder nur normales Gleitzeit-Guthaben, weiß nur deine Dienststelle. Frag im Zweifel nach und lass dir die Anordnung geben.", ["Ja", "Nein"]], ["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
   ["Hundewesen", [["set_hund", "Diensthundeführer", "Ja = Pflegezeit und Aufwandsentschädigung werden gerechnet", ["Nein", "Ja"]], ["set_hundort", "Der Hund lebt", "bestimmt die Aufwandsentschädigung", ["zu Hause", "im Zwinger"]], ["set_hundae1", "Aufwandsentschädigung zu Hause (€/Monat)", "Zoll seit 1.1.2025: 200 € · bitte prüfen"], ["set_hundae2", "Aufwandsentschädigung Zwinger (€/Monat)", "Zoll seit 1.1.2025: 162 € · bitte prüfen"], ["set_hundst", "Aufwandsentschädigung ist", "laut Bezügemitteilung", ["steuerfrei", "steuerpflichtig"]], ["set_hundmin", "Pflegezeit als Arbeitszeit (Min. pro Tag)", "z. B. 45 · leer = keine"], ["set_hundtage", "Pflegezeit gutschreiben an", "Diensttage = Tage mit Uhrzeiten · nie bei Urlaub, Krank, DA, F, frei", ["Diensttage", "Mo–Fr (Arbeitstage)", "jeden Tag"]]]],
   ["Zulage für Dienst zu wechselnden Zeiten", [["set_dwzan", "Zulage berechnen", "", ["Ja", "Nein"]], ["set_dwzsatz", "Grundbetrag je Nachtstd. 20–6 (€)", ""], ["set_dwzmax", "Grundbetrag höchstens/Monat (€)", "Rest wird Übertrag"], ["set_dwzerh", "Erhöhung je Std. 0–6 Uhr (€)", ""], ["set_dwzzus", "Zusatz Wochenende/Feiertag (€)", "ab 3 Diensten Sa/So/Feiertag"], ["set_paare", "Mindestanzahl Dienstpaare", "Beginne 7–17 Std. auseinander"], ["set_wzmin", "Abstand Dienstbeginne mind. (Std.)", ""], ["set_wzmax", "Abstand Dienstbeginne höchstens (Std.)", ""], ["set_dwznacht", "Mindest-Nachtstd. pro Monat", ""], ["set_dwzueb", "Übertrag Nachtstd. höchstens", ""]]],
   ["Besoldung (selbst eintragen)", [["set_bes", "Gehalt mitrechnen", "Ja = Steuerbrutto und volles Monatsnetto aus diesen Beträgen · Beträge von deiner Bezügemitteilung", ["Nein", "Ja"]],
@@ -1304,7 +1307,7 @@ GROUPS.push(["Hinausschieben des Ruhestands", [
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
   ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle, Eintritt, Dienstjubiläen", ["name", "amtsbez", "set_gebjahr", "orgeinheit", "stellenz", "persnr", "#Dienstjubiläum", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage"]],
-  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_daapause", "set_pauseanr", "set_pausenacht", "#Arbeitsschutz", "set_ruhe"]],
+  ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_mehr", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_daapause", "set_pauseanr", "set_pausenacht", "#Arbeitsschutz", "set_ruhe"]],
   ["vorl", "📋", "Dienstvorlagen", "Häufige Dienste mit Namen – ein Tipp trägt alles ein", ["@vorl"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Schulferien, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_ferien", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
   ["zu", "☾", "Zusatzurlaub § 12 EUrlV", "Nachtstunden je Tag, Überträge, Höchstgrenzen", ["#Abs. 1 (Wechseldienst)", "set_zunacht", "set_zumax", "#Abs. 2 (Nachtstunden)", "set_zunacht2", "set_zumax2", "#Gesamt", "set_zumaxtage", "set_zuextra"]],
@@ -1691,6 +1694,32 @@ function urlaubBloecke(y, art) {
 $("konto").addEventListener("click", e => { const k = e.target.closest("[data-urlt]"); if (!k) return; e.stopPropagation(); e.preventDefault(); const box = $("urlx"), auf = !box.classList.contains("auf"); box.classList.toggle("auf", auf); k.setAttribute("aria-expanded", auf); }, true);
 // 1.61: Ampel-Kacheln antippen → Einzelheiten (Dienstpaare, Urlaub, F-Tage)
 $("konto").addEventListener("click", e => { const k = e.target.closest("[data-amp]"); if (!k) return; e.stopPropagation(); e.preventDefault(); ampOeffnen(k.dataset.amp); }, true);
+// 1.79: Jahreswechsel-Check – was wird von J−1 nach J übernommen? Von Hand eingetragene Werte haben immer Vorrang.
+function jwOeffnen(J) {
+  memo.clear(); const yi = yearIn(J), man = state.years[J] || {}, vjDa = yearHasData(J - 1);
+  const MK = {ue: "ue", rest: "urlaub", zuvj: "zurest", nvor: "nvor", zu1: "zuvor", zu2: "zp2"};
+  const handMon = k => { const ck = MK[k]; if (!ck) return 0; for (let m = 1; m <= 12; m++) { const c = (state.months[mkey(J, m)] || {}).carry || {}; if (isSet(c[ck])) return m; } return 0; };
+  const R = [["ue", "Überstunden", "Std.", deS], ["rest", "Resturlaub (Erholungsurlaub)", "Tage", nf], ["zuvj", "Zusatzurlaub aus dem Vorjahr", "Tage", nf], ["fvj", "F-Tage offen", "Tage", nf],
+    ["zu1", "Zusatzurlaub-Nachtstd. Abs. 1", "Std.", de], ["zu2", "Zusatzurlaub-Nachtstd. Abs. 2", "Std.", de], ["nvor", "Nachtstd.-Übertrag (Zulage)", "Std.", de]];
+  let warn = 0, H = `<p class="note" style="margin:0 0 8px">So startet ${J}. Werte, die du von Hand eingetragen hast, gelten immer vor den berechneten.</p>`;
+  if (!vjDa) H += `<p class="note" style="margin:0 0 8px">Für ${J - 1} sind keine Tage in der App. Das ist normal, wenn du gerade erst anfängst. Ohne eigenen Eintrag rechnet die App hier mit 0. Trag deine Stände von der Dienststelle unter „Konten“ ein (Januar ${J} oder der Monat, in dem du einsteigst).</p>`;
+  R.forEach(([k, l, u, f]) => {
+    const hand = isSet(man[k]), wert = yi[k] || 0, auto = yi.auto[k] || 0, hm = handMon(k); let st, cls = "";
+    if (hand && yi.src && Math.abs(auto - wert) > 0.005) { st = `✎ von Hand · berechnet wären ${f(auto)} ${u} – dein Wert gilt`; cls = "w"; warn++; }
+    else if (hand) st = "✎ von Hand eingetragen";
+    else if (hm) st = `✎ Stand von Hand ab ${MONATE_ANZ[hm - 1]} ${J} – gilt dort`;
+    else if (yi.src) st = `✓ aus ${J - 1} berechnet`;
+    else { st = `– kein ${J - 1} in der App, 0 angenommen`; cls = "o"; }
+    H += `<div class="jwr ${cls}"><div class="zrow"><span>${l}</span><b>${f(wert)} ${u}</b></div><small>${st}</small></div>`; });
+  if (vjDa) { const leer = []; let erst = 0, letzt = 0; for (let m = 1; m <= 12; m++) if (hasData(state.months[mkey(J - 1, m)])) { if (!erst) erst = m; letzt = m; }
+    for (let m = erst; m <= letzt; m++) if (!hasData(state.months[mkey(J - 1, m)])) leer.push(MONATE_ANZ[m - 1]);
+    if (leer.length) { H += `<p class="note warn" style="margin:8px 0 0">In ${J - 1} ohne Einträge: ${esc(leer.join(", "))}. Fehlen dort Tage, stimmen die Überträge nicht.</p>`; warn++; }
+    if (letzt && letzt < 12 && !(state.years[J] && Object.keys(state.years[J]).some(k => isSet(state.years[J][k])))) H += `<p class="note" style="margin:8px 0 0">${J - 1} ist nur bis ${MONATE_ANZ[letzt - 1]} eingetragen. Die restlichen Monate zählen mit dem Soll, aber ohne Dienst. Prüfe das vor dem Jahreswechsel.</p>`; }
+  if ((yi.rest || 0) > 0) H += `<p class="note" style="margin:8px 0 0">Resturlaub aus ${J - 1} verfällt am 31.12.${J} (§ 7 EUrlV).</p>`;
+  H += `<button class="btn small" data-jwk="${J}" style="width:100%;margin-top:10px">Werte ändern (Konten, Januar ${J}) ›</button>`;
+  $("ampT").textContent = "Jahreswechsel " + (J - 1) + " → " + J + (warn ? " · bitte prüfen" : ""); $("ampL").innerHTML = H; $("ampDlg").classList.add("open"); $("ampL").scrollTop = 0;
+}
+$("ampL").addEventListener("click", e => { const b = e.target.closest("[data-jwk]"); if (!b) return; $("ampDlg").classList.remove("open"); openKont(+b.dataset.jwk, 1); });
 function ampOeffnen(w) {
   const y = cur.y, m = cur.m, Mn = MONATE_ANZ[m - 1], zr = (l, v, c) => `<div class="zrow${c ? " " + c : ""}"><span>${l}</span><b>${v}</b></div>`, h4 = t => `<h4 style="margin:12px 0 4px;font-size:14px;color:var(--navy2)">${t}</h4>`;
   const heute = new Date(); heute.setHours(0, 0, 0, 0);
@@ -2701,7 +2730,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213h"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213i"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
