@@ -2111,7 +2111,7 @@ $("calDir").onclick = () => {
   $("calDlg").classList.remove("open"); calDirekt(r);
 };
 $("calBtn2").onclick = calOpen;
-// 1.89: Heute umrandet, Sport bei jedem Start – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
+// 1.89: Datumssuche unter dem Kalender – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
 const SU_MON = { jan: 1, jän: 1, jaen: 1, feb: 2, mär: 3, maer: 3, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const SU_ORD = (() => { const b = ["", "erst", "zweit", "dritt", "viert", "fünft", "sechst", "siebt", "acht", "neunt", "zehnt", "elft", "zwölft", "dreizehnt", "vierzehnt", "fünfzehnt", "sechzehnt", "siebzehnt", "achtzehnt", "neunzehnt", "zwanzigst"], o = {};
   b.forEach((w, i) => { if (w) o[w] = i; }); ["ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"].forEach((u, i) => o[u + "undzwanzigst"] = 21 + i);
