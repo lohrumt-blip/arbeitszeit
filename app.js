@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.89";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Datumssuche unter dem Kalender";
+const APP_VERSION = "Version 1.90";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Hinweise ohne Mehrarbeit";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -762,8 +762,6 @@ function hinweise(Y, vj) {
   // 1.87: Ruhezeit steht nur noch als Kästchen am Tag (doppelt)
   const fb = fBilanz(cur.y, cur.m); if (fb > 0) L.push(`<b>F-Tage:</b> ${fText(fb)} (Wochenend-/Feiertagsdienste ohne F-Tag).`);
   { const A = satzAbweichung(); if (A.length) L.push(`<b>Zulagensätze prüfen:</b> ${A.map(([k, l, ist, soll]) => `${esc(l)} steht auf ${esc(ist)} €, amtlich ${esc(soll)} €`).join("; ")} (Stand ${SAETZE_STAND}). <button class="lnk" data-satzfix>Amtliche Sätze übernehmen</button>`); }
-  { const gr = mehrGrenze(), S0 = calcMonth(cur.y, cur.m).S;
-    if (setting("set_mehr") !== "Nein" && S0.saldo > gr + 1e-9) L.push(`<b>Mehrarbeit?</b> Im ${MONATE_ANZ[cur.m - 1]} ${deS(S0.saldo)} Std. über dem Soll, also mehr als ${nf(gr)} Std. War das angeordnet oder genehmigt, hast du Anspruch auf Freizeitausgleich für alle Stunden (§ 88 BBG). <span class="ibx">Was heißt das? <button class="ib" data-ib aria-label="Info Mehrarbeit">i</button><small class="inf">${esc(ITEM.set_mehr[2])}</small></span>`); }
   zuFortschritt(cur.y, cur.m).forEach(x => L.push(x));
   if (cur.m === 12 || cur.m === 1) { const J = cur.m === 12 ? cur.y + 1 : cur.y; L.push(`<b>Jahreswechsel:</b> <button class="lnk" data-jw="${J}">Überträge von ${J - 1} nach ${J} prüfen ›</button>`); }
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
@@ -1971,7 +1969,7 @@ function planBloeckeHtml(y, m, set) {
     const B = planBlock(x, set); if (!L.some(b => +b.von === +B.von)) L.push(B);
   }
   if (!L.length) return "";
-  return `<div class="sec dabox"><b>Frei am Stück im ${MONATE_ANZ[m - 1]}</b>${L.map(B => `<div class="zrow"><span>${kurzDat(B.von)} – ${kurzDat(B.bis)}<small style="display:block;color:var(--mute)">${[B.u ? B.u + " Urlaubstag" + (B.u > 1 ? "e" : "") : "", B.da ? B.da + " DA" : "", B.ft.length ? "Feiertag: " + esc(B.ft.join(", ")) : ""].filter(Boolean).join(" · ")}</small></span><b>${B.L} Tage frei</b></div>`).join("")}</div>`;
+  return `<div class="sec dabox"><b>Frei am Stück im ${MONATE_ANZ[m - 1]}</b>${L.map(B => `<div class="zrow fas"><span>${B.L === 1 ? kurzDat(B.von) : kurzDat(B.von) + " – " + kurzDat(B.bis)}<small style="display:block;color:var(--mute)">${[B.u ? B.u + " Urlaubstag" + (B.u > 1 ? "e" : "") : "", B.da ? B.da + " DA" : "", B.ft.length ? "Feiertag: " + esc(B.ft.join(", ")) : ""].filter(Boolean).join(" · ")}</small></span><b>${B.L} ${B.L === 1 ? "Tag" : "Tage"} frei</b></div>`).join("")}</div>`;
 }
 const FT_INFO = {"Neujahr": "Erster Tag des neuen Jahres.", "Hl. Drei Könige": "Erscheinung des Herrn, 6. Januar.", "Frauentag": "Internationaler Frauentag, 8. März.",
   "Karfreitag": "Freitag vor Ostern – Gedenken an die Kreuzigung Jesu.", "Ostermontag": "Zweiter Ostertag – Auferstehung Jesu.", "Tag der Arbeit": "1. Mai, Tag der Arbeitnehmer.",
@@ -2115,7 +2113,7 @@ $("calDir").onclick = () => {
   $("calDlg").classList.remove("open"); calDirekt(r);
 };
 $("calBtn2").onclick = calOpen;
-// 1.89: Datumssuche unter dem Kalender – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
+// 1.89: Hinweise ohne Mehrarbeit – alle Jahre, tolerant (1.2.2026, 01.02.26, „1. Februar 2026“, „erster Februar“, heute/gestern)
 const SU_MON = { jan: 1, jän: 1, jaen: 1, feb: 2, mär: 3, maer: 3, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const SU_ORD = (() => { const b = ["", "erst", "zweit", "dritt", "viert", "fünft", "sechst", "siebt", "acht", "neunt", "zehnt", "elft", "zwölft", "dreizehnt", "vierzehnt", "fünfzehnt", "sechzehnt", "siebzehnt", "achtzehnt", "neunzehnt", "zwanzigst"], o = {};
   b.forEach((w, i) => { if (w) o[w] = i; }); ["ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"].forEach((u, i) => o[u + "undzwanzigst"] = 21 + i);
@@ -2825,7 +2823,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213s"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213t"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
