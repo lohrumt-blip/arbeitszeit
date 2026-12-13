@@ -153,7 +153,7 @@ body.x-weTog #list{margin-top:12px}
 .set{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .set:last-child{border-bottom:0}
 .set .lt{font-size:15px}.set .lt small{display:block;font-size:12px;color:var(--mute)}
-.set .inf{white-space:pre-line}.ibx .inf{white-space:pre-line;margin-top:4px}#hinwL .ibx{font-size:13px}#ampDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#ampL{overflow-y:auto;min-height:0;flex:1 1 auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain}.tag.mh{background:var(--chip);color:var(--acc);cursor:pointer}#ampL .ibx{display:block}.jwr{padding:6px 0;border-bottom:1px solid var(--line)}.jwr small{display:block;font-size:12px;color:var(--mute)}.jwr.w small{color:var(--bad);font-weight:600}.jwr.o small{color:var(--mute);font-style:italic}.note.warn{color:var(--bad)}.set input[type=date]{display:block;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}.set{min-width:0}.set>*{min-width:0}
+.set .inf{white-space:pre-line}.ibx .inf{white-space:pre-line;margin-top:4px}#hinwL .ibx{font-size:13px}#ampDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#ampL{overflow-y:auto;min-height:0;flex:1 1 auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain}#dsDlg .box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column}#dsL{overflow-y:auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain;font-size:14px}#dsL p{margin:0 0 8px}.tag.mh{background:var(--chip);color:var(--acc);cursor:pointer}#ampL .ibx{display:block}.jwr{padding:6px 0;border-bottom:1px solid var(--line)}.jwr small{display:block;font-size:12px;color:var(--mute)}.jwr.w small{color:var(--bad);font-weight:600}.jwr.o small{color:var(--mute);font-style:italic}.note.warn{color:var(--bad)}.set input[type=date]{display:block;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}.set{min-width:0}.set>*{min-width:0}
 .set input,.set select{width:100%;font-size:17px;text-align:right;background:var(--input);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:6px 10px}
 .set select{text-align:left}
 .ylist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -506,6 +506,17 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   <div class="row" style="margin-top:14px"><button class="btn small" id="stDel">Entfernen</button><button class="btn small" id="stNo">Abbrechen</button><button class="btn pri small" id="stGo">Übernehmen</button></div>
 </div></div>
 <div class="dlg" id="dlg"><div class="box"><p id="dlgT"></p><div class="row"><button class="btn small" id="dlgNo">Abbrechen</button><button class="btn acc small" id="dlgYes">Löschen</button></div></div></div>
+<div class="dlg" id="dsDlg"><div class="box">
+  <p style="font-size:17px;margin:0 0 6px;font-weight:700">🔒 Datenschutz</p>
+  <div id="dsL" class="dsl">
+    <p><b>Deine Eingaben bleiben auf diesem Gerät.</b> Dienstzeiten, Urlaub, Zulagen, Gehalt, Steuerangaben und Termine speichert die App nur im Speicher dieses Handys. Es gibt kein Konto und keinen Server. Nichts wird an deine Dienststelle, an den Entwickler oder an andere übertragen.</p>
+    <p><b>Keine Werbung, kein Tracking, keine Auswertung.</b></p>
+    <p><b>Was trotzdem übers Internet läuft:</b> Die App selbst wird wie jede Webseite von GitHub Pages geladen, der Anbieter sieht dabei deine IP-Adresse. Nur wenn du Schulferien anzeigen lässt, Sport einschaltest oder unter ⚙︎ „Online-Daten“ auf „Aktualisieren“ tippst, holt die App öffentliche Daten: Schulferien und Feiertage von openholidaysapi.org (gesendet wird nur dein Bundesland und der Zeitraum), Fußball von api.openligadb.de und Formel 1 von api.jolpi.ca. Deine Eingaben werden dabei nie mitgeschickt.</p>
+    <p><b>Daten verlassen das Gerät nur, wenn du es selbst tust:</b> PDF teilen, Dienste in den Kalender übernehmen oder eine Sicherung speichern.</p>
+    <p><b>Wichtig:</b> Löschst du die App oder die Website-Daten im Browser, sind deine Einträge weg. Deshalb regelmäßig unter ⚙︎ → „Sicherung“ sichern.</p>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="btn pri small" id="dsOk" style="flex:1">Verstanden</button></div>
+</div></div>
 <div class="dlg" id="ampDlg"><div class="box">
   <p id="ampT" style="font-size:17px;margin:0 0 4px;font-weight:700"></p>
   <div id="ampL"></div>
@@ -534,7 +545,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261213l"></script>
-<script src="app.js?v=20261213l"></script>
+<script src="calc.js?v=20261213m"></script>
+<script src="app.js?v=20261213m"></script>
 </body>
 </html>
