@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.85";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Hinweise: was fehlt bis zum nächsten Zusatzurlaubstag";
+const APP_VERSION = "Version 1.86";
+const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · Hinweise ohne doppelte Termin-Zeile";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -756,7 +756,7 @@ $("hinwL").addEventListener("click", e => { const jw = e.target.closest("[data-j
 function hinweise(Y, vj) {
   const L = [], heute = new Date(), mBis = cur.y < heute.getFullYear() ? 12 : cur.m;
   const tmH = Y.tm.filter(t => t.soll && t.done < t.soll).map(t => `${esc(t.n === "Einsatztraining" ? "ETR" : t.n)} noch ${t.offen}`);
-  if (tmH.length) L.push(`<b>Termine ${cur.y} offen:</b> ${tmH.join(", ")} – Einzelheiten unten.`);
+  // 1.86: offene Termine stehen nur noch in der Liste „Termine“ darunter (Thomas: doppelt)
   { const s = djSonder(cur.y, cur.m); if (s && s.offen) L.push(`<b>🎉 Sonderurlaub Dienstjubiläum:</b> ${nf(s.offen)} Tag offen (seit ${pad2(s.d.getDate())}.${pad2(s.d.getMonth() + 1)}.${s.d.getFullYear()}) – zum Nehmen den Tag als „Sonderurlaub“ eintragen, der Erholungsurlaub bleibt unberührt.`); }
   djListe(cur.y).forEach(j => L.push(`<b>🎉 ${pad2(j.d.getDate())}.${pad2(j.d.getMonth() + 1)}.${cur.y}:</b> ${esc(djText(j))}.`));
   { const R = []; const tage = new Date(cur.y, cur.m, 0).getDate(); for (let t = 1; t <= tage; t++) { const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) R.push(pad2(t) + ". (" + de(rz, 1) + " Std.)"); }
@@ -2769,7 +2769,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213o"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213p"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
