@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.09";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Inhalt wählbar";
+const APP_VERSION = "Version 2.10";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Reiter Anleitung";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1433,7 +1433,7 @@ const FOLDS = [
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
 function fillSettings() {
-  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span class="vl"><button class="lnk" data-wasneu>Was ist neu?</button> · <button class="lnk" data-anl>Anleitung</button><span class="mz"> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></span></div>`;
+  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span class="vl"><span class="mz"><button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></span></div>`;
   const A11Y_KURZ = {set_a11y_kontrast: "dunklere Schrift, kräftige Rahmen", set_a11y_fett: "alle Texte etwas dicker", set_a11y_bewegung: "keine Animationen beim Öffnen der Fenster",
     set_a11y_links: "Textlinks unterstrichen, nicht nur farbig", set_a11y_ferien: "kein blasses „Weihnachtsferien“ usw. im Monat", set_a11y_vorlesen: "liest Angetipptes und ⓘ-Erklärungen vor – auch ohne VoiceOver; 🔊 unten rechts liest die ganze Ansicht"};
   const zeile = ([n, l, info, opts]) => {
@@ -1455,10 +1455,10 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Dienst", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"], "🕒", "Dienst: Arbeitszeit und Zulagen"], ["extra", "Extras", ["onl", "pv", "ein", "hr"], "🧩", "Extras"], ["a11y", "Barrierefrei", ["a11y"], "♿", "Barrierefrei: Barrierefreiheit"], ["daten", "Sicherung", ["sich"], "💾", "Sicherung"]];
+  const TABS = [["kern", "Dienst", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"], "🕒", "Dienst: Arbeitszeit und Zulagen"], ["extra", "Extras", ["onl", "pv", "ein", "hr", "sich"], "🧩", "Extras und Sicherung"], ["a11y", "Barriere\u00ADfrei", ["a11y"], "♿", ""], ["anl", "Anleitung", [], "📖", "Anleitung öffnen"]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
-    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l, , ic, lang]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}" aria-label="${lang}"><i aria-hidden="true">${ic}</i>${l}</button>`).join("")}</div>`;
+    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l, , ic, lang]) => k === "anl" ? `<button role="tab" aria-selected="false" data-anl aria-label="${lang}"><i aria-hidden="true">${ic}</i>${l}</button>` : `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}"${lang ? ` aria-label="${lang}"` : ""}><i aria-hidden="true">${ic}</i>${l}</button>`).join("")}</div>`;
     if (mE) h += tab[0] === "extra" ? mE[0] : mE[0].replace('<div class="set"', '<div hidden class="set"'); }
   const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
   TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
@@ -1468,6 +1468,7 @@ function fillSettings() {
     if (tabVon(id) === tab[0] && tab[2].length === 1) { h += `<section class="fold flat" data-fold="${id}" aria-label="${esc(t)}"><div class="fb">${b}</div></section>`; return; }
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}${tabVon(id) !== tab[0] ? " hidden" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
+  if (tab[0] === "extra") h += `<button class="fold fcard" data-wasneu><i aria-hidden="true">✨</i><span>Was ist neu?<small>${esc(APP_VERSION)} – alle Änderungen der letzten Versionen</small></span><b class="chev" aria-hidden="true">›</b></button>`;
   $("setBody").innerHTML = h;
   { const mehr = tab[2].length > 1; $("setBody").querySelectorAll(".verb .mz").forEach(x => x.hidden = !mehr); }
   $("setBody").querySelectorAll("details.fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }));
@@ -1730,7 +1731,7 @@ function bakHinweis() {
   el.hidden = false;
 }
 $("bakGo").onclick = () => saveBackup();
-// 1.83: Datenschutzhinweis – einmal beim ersten Start, danach unter ⚙︎ → Sicherung
+// 1.83: Datenschutzhinweis – einmal beim ersten Start, danach unter ⚙︎ → Extras → Sicherung
 const DS_KEY = "arbeitszeit.datenschutz.v2"; // v2 (1.84): erweiterte Erklärung, jeder sieht sie einmal neu
 function dsZeigen() { $("dsDlg").classList.add("open"); $("dsL").scrollTop = 0; }
 $("dsOk").onclick = () => { try { localStorage.setItem(DS_KEY, String(Date.now())); } catch (e) {} $("dsDlg").classList.remove("open"); };
@@ -3154,7 +3155,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214m"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214n"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3635,11 +3636,12 @@ const ANLEITUNG = [
   {ic: "📅", t: "Kalender", k: "Dienste ins iPhone", p: ["Unter **PDF** gibt es die **Kalenderdatei** für den Monat oder das ganze Jahr.", "Antippen und dann „Alle hinzufügen“ übernimmt Dienste, Urlaub, Krank, DA, F-Tage und Termine in den Kalender."]},
   {ic: "📡", t: "Ferien, Feiertage, Sport", k: "⚙︎ → Extras → Online-Daten", p: ["Schulferien und Feiertage deines Bundeslands holt die App auf Wunsch aus dem Internet.", "Fußball und Formel 1 lassen sich einblenden, auf Wunsch nur dein Verein.", "Dabei werden **nie** deine Eingaben gesendet."]},
   {ic: "♿", t: "Barrierefreiheit", k: "⚙︎ → Barrierefrei", p: ["Textgröße von „Wie iPhone“ bis „Riesig“, hoher Kontrast und weniger Bewegung.", "**Vorlesen**: Antippen liest vor, 🔊 liest die ganze Ansicht."]},
-  {ic: "💾", t: "Sicherung", k: "⚙︎ → Sicherung", p: ["**Sicherung speichern** erzeugt eine Datei mit allen Einträgen. Bewahre sie sicher auf.", "**Sicherung laden** stellt alles wieder her, z. B. auf einem neuen Handy."], tipp: "Ohne Sicherung sind die Einträge weg, wenn du die App oder die Website-Daten löschst."},
+  {ic: "💾", t: "Sicherung", k: "⚙︎ → Extras → Sicherung", p: ["**Sicherung speichern** erzeugt eine Datei mit allen Einträgen. Bewahre sie sicher auf.", "**Sicherung laden** stellt alles wieder her, z. B. auf einem neuen Handy."], tipp: "Ohne Sicherung sind die Einträge weg, wenn du die App oder die Website-Daten löschst."},
   {ic: "🔒", t: "Datenschutz", k: "alles bleibt bei dir", p: ["Deine Eingaben bleiben auf diesem Gerät. Kein Konto, kein Server, kein Tracking.", "Die App ist privat und ohne Betreiber. Du nutzt sie **in eigener Verantwortung**, auch für alles, was du teilst."]}];
 document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.10", "14.12.2026", ["⚙︎ Einstellungen: oben neuer Reiter 📖 Anleitung – ein Tipp öffnet sie direkt.", "Sicherung ist jetzt eine Karte im Reiter 🧩 Extras, „Was ist neu?“ ebenfalls dort ganz unten.", "„Barrierefrei“ bricht im Reiter nicht mehr mitten im Wort um."]],
   ["2.09", "14.12.2026", ["PDF-Menü: Haken „Name, Ort und Datum eintragen“. Aus = PDF ohne Namen, Name, Ort und Datum sind leere Felder, die man in jedem PDF-Programm oder von Hand ausfüllen kann.", "Arbeitszeitnachweis: Inhalt wählbar (Kennzahlen, Zulagen, Überstunden und Überträge, Urlaub, Nacht und Wechseldienst, Termine). Die Zeittabelle ist immer dabei.", "Neues Feld ⚙︎ → Persönliche Angaben → Ort (für „Ort, Datum“ unter der Unterschrift)."]],
   ["2.08", "14.12.2026", ["Neu: 📖 Anleitung direkt in der App – ⚙︎ oben neben „Was ist neu?“, mit Suche.", "Datenschutz: private App ohne Betreiber, Nutzung in eigener Verantwortung."]],
   ["2.07", "14.12.2026", ["Zulagen-PDF: lange Bezeichnungen brechen jetzt sauber um statt winzig zu werden.", "Nachweis Zusatzurlaub: Datum, Name und Amtsbezeichnung stehen schon in deinem Unterschriftsfeld."]],
