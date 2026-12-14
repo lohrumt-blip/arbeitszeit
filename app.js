@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.01";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Reiter Barrierefreiheit";
+const APP_VERSION = "Version 2.02";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Vorlesen, Was ist neu";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1382,13 +1382,15 @@ GROUPS.push(["PDF-Versand", [
 Object.assign(DEFAULTS, {set_pv: "Nein", set_pvmail: "", set_pvtag: "3", set_pv_mon: "Ja", set_pv_zul: "Ja", set_pv_abr: "Nein", set_pv_jahr: "Nein", set_pv_zu: "Nein"});
 // 2.01: Barrierefreiheit – app-eigene Einstellungen (VoiceOver selbst kann eine Web-App nicht schalten)
 GROUPS.push(["Barrierefreiheit", [
-  ["set_a11y_text", "Textgröße", "Automatisch = wie am iPhone eingestellt (Einstellungen → Anzeige & Helligkeit → Textgröße bzw. Bedienungshilfen → Anzeige & Textgröße → Größerer Text). Oder hier fest vergrößern. Alles in der App wird dann größer, auch die Knöpfe.", ["Automatisch", "100 %", "115 %", "130 %", "150 %"]],
+  ["set_a11y_text", "Textgröße", "Wie iPhone = so groß, wie am iPhone eingestellt (Einstellungen → Anzeige & Helligkeit → Textgröße bzw. Bedienungshilfen → Anzeige & Textgröße → Größerer Text). Oder hier fest wählen: Normal (100 %), Groß (115 %), Sehr groß (130 %), Riesig (150 %). Alles in der App wird größer, auch die Knöpfe; die untere Leiste bleibt gleich.", ["Wie iPhone", "Normal", "Groß", "Sehr groß", "Riesig"]],
+  ["set_a11y_vorlesen", "Vorlesen", "Die App liest selbst vor, auch ohne VoiceOver:\n• Jedes Antippen liest vor, was du angetippt hast (der Knopf macht trotzdem seine Arbeit).\n• Der runde 🔊-Knopf unten rechts liest die ganze Ansicht vor, die gerade offen ist. Nochmal tippen = Stopp.\nDie Stimme ist die deutsche Stimme des iPhones. Ist VoiceOver an, braucht man das nicht.", ["Nein", "Ja"]],
+  ["set_a11y_tempo", "Vorlese-Tempo", "", ["Normal", "Langsam", "Schnell"]],
   ["set_a11y_kontrast", "Hoher Kontrast", "Graue Schrift wird dunkler (bzw. heller im Dunkelmodus), Linien und Kartenränder kräftiger. Hilft bei Sonne oder schwachen Augen.", ["Nein", "Ja"]],
   ["set_a11y_fett", "Fette Schrift", "Alle Texte etwas dicker.", ["Nein", "Ja"]],
   ["set_a11y_bewegung", "Bewegung reduzieren", "Keine Animationen beim Öffnen von Fenstern und Aufklappen. Ist am iPhone „Bewegung reduzieren“ an (Bedienungshilfen → Bewegung), hält sich die App sowieso daran.", ["Nein", "Ja"]],
   ["set_a11y_links", "Links unterstreichen", "Antippbare Textlinks werden unterstrichen, damit man sie nicht nur an der Farbe erkennt.", ["Nein", "Ja"]],
-  ["set_a11y_ferien", "Ferien-Schrift im Kalender", "Das blasse Wasserzeichen „Weihnachtsferien“ usw. in der Monatsliste. Ausblenden, wenn es beim Lesen stört (VoiceOver liest die Ferien trotzdem vor).", ["Zeigen", "Ausblenden"]]]]);
-Object.assign(DEFAULTS, {set_a11y_text: "Automatisch", set_a11y_kontrast: "Nein", set_a11y_fett: "Nein", set_a11y_bewegung: "Nein", set_a11y_links: "Nein", set_a11y_ferien: "Zeigen"});
+  ["set_a11y_ferien", "Ferien-Schrift ausblenden", "Das blasse Wasserzeichen „Weihnachtsferien“ usw. in der Monatsliste. Ausblenden, wenn es beim Lesen stört (VoiceOver liest die Ferien trotzdem vor).", ["Zeigen", "Ausblenden"]]]]);
+Object.assign(DEFAULTS, {set_a11y_text: "Wie iPhone", set_a11y_vorlesen: "Nein", set_a11y_tempo: "Normal", set_a11y_kontrast: "Nein", set_a11y_fett: "Nein", set_a11y_bewegung: "Nein", set_a11y_links: "Nein", set_a11y_ferien: "Zeigen"});
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
@@ -1404,13 +1406,17 @@ const FOLDS = [
   ["hr", "⏳", "Ruhestand hinausschieben", "Zuschlag § 7a BBesG: 10 % vom Grundgehalt", ["set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"]],
   ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
   ["pv", "✉️", "PDF-Versand mit Erinnerung", "Monats-PDFs an eine Adresse, Erinnerung ab einem Tag", ["set_pv", "set_pvmail", "set_pvtag", "#Welche PDFs?", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "@pv"]],
-  ["a11y", "♿", "Barrierefreiheit", "Textgröße, Kontrast, Schrift, Bewegung", ["set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "@a11y"]],
+  ["a11y", "♿", "Barrierefreiheit", "Textgröße, Kontrast, Vorlesen", ["set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "#Vorlesen", "set_a11y_vorlesen", "set_a11y_tempo", "@a11y"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
 function fillSettings() {
-  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span><button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></div>`;
+  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span><button class="lnk" data-wasneu>Was ist neu?</button> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></div>`;
+  const A11Y_KURZ = {set_a11y_kontrast: "dunklere Schrift, kräftige Rahmen", set_a11y_fett: "alle Texte etwas dicker", set_a11y_bewegung: "keine Animationen beim Öffnen der Fenster",
+    set_a11y_links: "Textlinks unterstrichen, nicht nur farbig", set_a11y_ferien: "kein blasses „Weihnachtsferien“ usw. im Monat", set_a11y_vorlesen: "liest Angetipptes und ⓘ-Erklärungen vor – auch ohne VoiceOver; 🔊 unten rechts liest die ganze Ansicht"};
   const zeile = ([n, l, info, opts]) => {
+    if (A11Y_KURZ[n] && Array.isArray(opts) && opts.length === 2) { const on = setting(n) === opts[1];
+      return `<label class="chk"><input type="checkbox" data-s="${n}" data-on="${esc(opts[1])}" data-off="${esc(opts[0])}"${on ? " checked" : ""}><span><b>${esc(l)}</b><small>${esc(A11Y_KURZ[n])}</small></span></label>`; }
       const v = setting(n);
       const ctl = Array.isArray(opts) ? `<select data-s="${n}">${opts.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
         : opts === "date" ? `<input type="date" data-s="${n}" value="${esc(v)}">`
@@ -1447,13 +1453,13 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "set_a11y_vorlesen", "set_a11y_tempo", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr, _pvDone: state.settings._pvDone}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
   const i = e.target.closest("[data-s]"); if (!i) return;
-  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings(); else if (/^set_pv/.test(i.dataset.s) && $("pvBox")) $("pvBox").outerHTML = pvHtml(); if (/^set_a11y/.test(i.dataset.s)) a11yAnwenden();
+  state.settings[i.dataset.s] = i.type === "checkbox" ? (i.checked ? i.dataset.on : i.dataset.off) : i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings(); else if (/^set_pv/.test(i.dataset.s) && $("pvBox")) $("pvBox").outerHTML = pvHtml(); if (/^set_a11y/.test(i.dataset.s)) a11yAnwenden();
 });
 // Hundewesen: zusätzliche Zeiten mit Datum (Tierarzt / Sonstiges) – landen beim jeweiligen Tag (Felder htz/hso)
 const HZ = [["htz", "Tierarzt"], ["hso", "Sonstiges mit Hund"]];
@@ -3038,7 +3044,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214h"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214i"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3457,19 +3463,89 @@ function iosTextFaktor() {
     const px = parseFloat(getComputedStyle(pr).fontSize); pr.remove(); return Math.min(1.35, Math.max(1, px / 17)); } catch (e) { return 1; }
 }
 function a11yAnwenden() {
-  const t = setting("set_a11y_text"), f = t === "Automatisch" ? iosTextFaktor() : (parseInt(t, 10) || 100) / 100;
+  const t = setting("set_a11y_text"), TG = {Normal: 1, "Groß": 1.15, "Sehr groß": 1.3, Riesig: 1.5}, f = TG[t] || (/%/.test(t) ? (parseInt(t, 10) || 100) / 100 : iosTextFaktor());
   document.body.style.zoom = f > 1.01 ? f : ""; document.body.style.setProperty("--z", f > 1.01 ? f : 1);
   const B = document.body.classList;
   B.toggle("a-hc", setting("set_a11y_kontrast") === "Ja"); B.toggle("a-fett", setting("set_a11y_fett") === "Ja");
-  B.toggle("a-rm", setting("set_a11y_bewegung") === "Ja"); B.toggle("a-lnk", setting("set_a11y_links") === "Ja"); B.toggle("a-nofer", setting("set_a11y_ferien") === "Ausblenden");
+  B.toggle("a-rm", setting("set_a11y_bewegung") === "Ja"); B.toggle("a-lnk", setting("set_a11y_links") === "Ja"); B.toggle("a-nofer", setting("set_a11y_ferien") === "Ausblenden"); vlSchalten();
 }
+// ---------- 2.02: Vorlesen in der App (Web Speech, Deutsch) – unabhängig von VoiceOver
+let vlAn = false, vlStimme = null;
+function vlText(t) {
+  return String(t || "").replace(/\s+/g, " ").replace(/(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/g, "$1 bis $2").replace(/[−]\s?/g, "minus ").replace(/(^|\s)\+(\d)/g, "$1plus $2")
+    .replace(/\bStd\./g, "Stunden").replace(/€/g, "Euro").replace(/\bDA\b/g, "D A").replace(/\bAD\b/g, "Außendienst").replace(/\bDaA\b/g, "Dienst an der Amtsstelle").replace(/§/g, "Paragraf").replace(/(^|\s)(\d{1,2})\s*(Mo|Di|Mi|Do|Fr|Sa|So)\b/g, (m, a, d, w) => a + d + ". " + {Mo: "Montag", Di: "Dienstag", Mi: "Mittwoch", Do: "Donnerstag", Fr: "Freitag", Sa: "Samstag", So: "Sonntag"}[w] + ",").replace(/[›‹▾✕✔✎ⓘ]/g, "").trim();
+}
+function vlSprich(t) {
+  if (!("speechSynthesis" in window) || !t) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(vlText(t).slice(0, 4000)); u.lang = "de-DE";
+  if (!vlStimme) vlStimme = (speechSynthesis.getVoices() || []).find(v => /^de/i.test(v.lang)) || null; if (vlStimme) u.voice = vlStimme;
+  u.rate = {Langsam: 0.8, Schnell: 1.25}[setting("set_a11y_tempo")] || 1;
+  u.onend = u.onerror = () => { const b = $("vlBtn"); if (b) b.classList.remove("an"); };
+  speechSynthesis.speak(u);
+}
+function vlName(el) {
+  const z = el.closest("[aria-label], button, a, summary, .day, .zrow, .set, .kk, .sec, .amp, li, p, h2, h3, h4, td, tr") || el;
+  return z.getAttribute("aria-label") || z.innerText || z.textContent || "";
+}
+function vlAnsicht() {
+  const offen = [...document.querySelectorAll(".dlg.open .box, .sheet.open .pn")].pop() || document.querySelector("main") || document.body;
+  return [...offen.querySelectorAll("h1, h2, h3, h4, .lbl, b, .big, .t, .zrow, .day, li, p.note:not(.inf), summary, td")].filter(x => x.offsetParent && !x.closest("[aria-hidden=true]") && !x.parentElement.closest(".day, .zrow, summary, li"))
+    .map(x => x.getAttribute("aria-label") || x.innerText).filter(Boolean).slice(0, 120).join(". ");
+}
+function vlSchalten() {
+  vlAn = setting("set_a11y_vorlesen") === "Ja" && "speechSynthesis" in window;
+  const b = $("vlBtn"); if (b) b.hidden = !vlAn;
+  if (!vlAn && "speechSynthesis" in window) speechSynthesis.cancel();
+}
+document.addEventListener("click", e => {
+  if (!vlAn || e.target.closest("#vlBtn")) return;
+  const ib = e.target.closest("[data-ib]");
+  if (ib) { const box = ib.closest(".klw, .set, .ibx, .msub, .sec"), inf = box && box.querySelector(".inf"); if (inf) { setTimeout(() => vlSprich(inf.textContent), 50); return; } }
+  const t = vlName(e.target); if (!t) return;
+  document.querySelectorAll(".vl-ziel").forEach(x => x.classList.remove("vl-ziel"));
+  vlSprich(t);
+}, true);
+$("vlBtn").onclick = () => { const b = $("vlBtn");
+  if ("speechSynthesis" in window && speechSynthesis.speaking) { speechSynthesis.cancel(); b.classList.remove("an"); return; }
+  b.classList.add("an"); vlSprich(vlAnsicht()); };
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlStimme = null; };
+
+// ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
+const WAS_NEU = [
+  ["2.02", "14.12.2026", ["Vorlesen direkt in der App: ⚙︎ → Barrierefreiheit → Vorlesen. Antippen liest vor, der 🔊-Knopf liest die ganze Ansicht.", "Textgröße mit Namen: Wie iPhone, Normal, Groß, Sehr groß, Riesig.", "Dieses Fenster „Was ist neu?“ – jederzeit wieder unter ⚙︎ oben neben der Version."]],
+  ["2.01", "14.12.2026", ["Neuer Reiter ⚙︎ → Barrierefreiheit: Textgröße, hoher Kontrast, fette Schrift, Bewegung reduzieren, Links unterstreichen, Ferien-Schrift.", "Anleitung zu VoiceOver und den iPhone-Bedienungshilfen."]],
+  ["2.00", "14.12.2026", ["Barrierefreiheit: Zoomen mit zwei Fingern, iPhone-Textgröße, VoiceOver liest Jahreskalender und Fensternamen, kräftigere Kontraste, größere Tippflächen."]],
+  ["1.99", "14.12.2026", ["Sportergebnisse jetzt unter „Jahr“ (statt eigenem Knopf unten).", "Ferien-Wasserzeichen dezenter, Leiste aufgeräumt."]],
+  ["1.98", "14.12.2026", ["Der heutige Tag hat immer einen orangen Rahmen – auch bei Urlaub, DA und F – und wandert nach Mitternacht mit."]],
+  ["1.97", "14.12.2026", ["Sport-Tabellen: Bundesliga, 2. Liga, CL/EL, Formel-1-WM (nur wenn Sport unter Extras an ist)."]],
+  ["1.96", "14.12.2026", ["Jahr, Zulagen und Konten: Abschnitte zum Aufklappen mit ⓘ-Erklärung."]],
+  ["1.94", "14.12.2026", ["Jahreskalender: jeder Tag farbig nach Art, mit Legende und Summen – im Jahr und als Seite 2 im Jahres-PDF."]],
+  ["1.93", "13.12.2026", ["PDF-Versand mit Erinnerung (⚙︎ → Extras), Standard aus."]],
+  ["1.89", "13.12.2026", ["Datumssuche unter dem Kalender: Datum eingeben, Tag sehen oder öffnen."]]];
+const WN_KEY = "arbeitszeit.wasneu.v1", vNum = v => String(v).split(".").map(Number).reduce((a, x) => a * 1000 + x, 0);
+function wnZeigen(ab) {
+  const L = WAS_NEU.filter(([v]) => ab == null || vNum(v) > vNum(ab));
+  if (!L.length) return false;
+  $("wnT").textContent = ab == null ? "Was ist neu? (letzte Versionen)" : "Neu seit deinem letzten Besuch";
+  $("wnL").innerHTML = L.map(([v, d, P]) => `<div class="wnv"><b>Version ${esc(v)} <small>· ${esc(d)}</small></b><ul>${P.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  $("wnDlg").classList.add("open"); return true;
+}
+$("wnOk").onclick = () => { $("wnDlg").classList.remove("open"); try { localStorage.setItem(WN_KEY, APP_VERSION.replace(/^Version\s*/, "")); } catch (e) {} };
+document.addEventListener("click", e => { if (e.target.closest("[data-wasneu]")) { e.preventDefault(); wnZeigen(null); } });
+setTimeout(() => {
+  let alt = null; try { alt = localStorage.getItem(WN_KEY); } catch (e) {}
+  const jetzt = APP_VERSION.replace(/^Version\s*/, "");
+  if (!alt) { try { localStorage.setItem(WN_KEY, jetzt); } catch (e) {} return; }  // Erststart: nicht stören
+  if (alt !== jetzt && !$("dsDlg").classList.contains("open")) wnZeigen(alt);
+}, 1200);
 function a11yHtml() {
   return `<div class="a11yh"><h4 class="fsub" style="margin-top:12px">VoiceOver und iPhone-Bedienungshilfen</h4>
     <p class="note" style="margin:0 0 6px">VoiceOver, Zoom, Farbfilter usw. sind Einstellungen des iPhones. Eine Web-App darf sie aus Sicherheitsgründen weder ein- noch ausschalten. So geht es am iPhone:</p>
     <ul class="note" style="margin:0 0 6px;padding-left:18px">
       <li><b>VoiceOver an/aus:</b> Einstellungen → Bedienungshilfen → VoiceOver. Schneller: dreimal die Seitentaste drücken, wenn unter Bedienungshilfen → Kurzbefehl „VoiceOver“ gewählt ist. Oder Siri: „VoiceOver ein“.</li>
       <li><b>Mit VoiceOver bedienen:</b> einmal tippen = vorlesen, doppelt tippen = auslösen, mit drei Fingern wischen = blättern.</li>
-      <li><b>Größere Schrift fürs ganze iPhone:</b> Bedienungshilfen → Anzeige & Textgröße → Größerer Text. Die App übernimmt das, wenn oben „Automatisch“ gewählt ist.</li>
+      <li><b>Größere Schrift fürs ganze iPhone:</b> Bedienungshilfen → Anzeige & Textgröße → Größerer Text. Die App übernimmt das, wenn oben „Wie iPhone“ gewählt ist.</li>
       <li><b>Kontrast erhöhen / Farbfilter:</b> Bedienungshilfen → Anzeige & Textgröße.</li>
       <li><b>Zoom:</b> In der App mit zwei Fingern vergrößern, oder Bedienungshilfen → Zoom.</li></ul>
     <p class="note" style="margin:0">Die Schalter oben gelten nur für diese App und dieses Konto.</p></div>`;
