@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.02";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Vorlesen, Was ist neu";
+const APP_VERSION = "Version 2.03";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Inhalt wählbar";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -45,7 +45,24 @@ function azProz() { const v = num(String(setting("arbeitszeit") || "").replace("
 function persLine() {
   return [setting("amtsbez"), setting("set_gebjahr") ? "geb. " + setting("set_gebjahr") : "", azProz() ? "Arbeitszeit " + azProz() : "", setting("orgeinheit")].filter(Boolean).join("  ·  ");
 }
-function setting(n) { const v = state.settings[n]; return (v === undefined || v === null || v === "") ? (DEFAULTS[n] === undefined ? "" : DEFAULTS[n]) : v; }
+// 2.03: PDF-Inhalt wählbar, „Name, Ort und Datum eintragen“ (aus = leere, ausfüllbare Felder)
+const PDFO_STD = {pers: true, kz: true, zul: true, ue: true, url: true, nacht: true, term: true};
+const PERS_KEYS = new Set(["name", "amtsbez", "set_gebjahr", "orgeinheit", "stellenz", "persnr", "set_ort"]);
+let PDF_MASKE = 0;
+function pdfOpt() { return Object.assign({}, PDFO_STD, (state && state.settings && state.settings._pdfopt) || {}); }
+function pdfOhneName() { return PDF_MASKE > 0 && !pdfOpt().pers; }
+function pdfDatum() { const n = new Date(); return pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear(); }
+function pdfOrtDatum() { const o = String(state.settings.set_ort || "").trim(); return (o ? o + ", " : "") + pdfDatum(); }
+// Ausfüllbares Textfeld (AcroForm) – lässt sich in jedem PDF-Programm ausfüllen; o.bg = Hintergrund, damit man es auch gedruckt sieht
+function pdfFeld(doc, nm, x, y, w, h, o = {}) {
+  if (o.bg) { doc.setFillColor(...o.bg); doc.roundedRect(x, y, w, h, 2, 2, "F"); }
+  const u = doc.__feld || (doc.__feld = {}); u[nm] = (u[nm] || 0) + 1;
+  const f = new doc.AcroFormTextField();
+  f.fieldName = u[nm] > 1 ? nm + " " + u[nm] : nm;
+  f.x = x; f.y = y; f.width = w; f.height = h; f.fontSize = o.s || 9; f.value = "";
+  doc.addField(f); return f;
+}
+function setting(n) { if (PDF_MASKE > 0 && PERS_KEYS.has(n) && !pdfOpt().pers) return ""; const v = state.settings[n]; return (v === undefined || v === null || v === "") ? (DEFAULTS[n] === undefined ? "" : DEFAULTS[n]) : v; }
 function monthData(y, m, create) {
   const k = mkey(y, m);
   if (!state.months[k] && create) state.months[k] = {days: {}, carry: {}, t: 0};
@@ -1333,7 +1350,7 @@ $("kBody").addEventListener("change", e => {
 
 // ---------- Einstellungen
 const GROUPS = [
-  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde / Beginn des Beamtenverhältnisses", "Für die Dienstjubiläen (25, 40, 50 Jahre) zählt die Dienstzeit, nicht die Behörde – ein Wechsel der Behörde oder Dienststelle unterbricht sie nicht. Am besten den Beginn des Beamtenverhältnisses eintragen.", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
+  ["Allgemein", [["name", "Name (steht oben auf dem PDF)", "", "text"], ["amtsbez", "Amtsbezeichnung", "steht auf allen PDFs", "text"], ["set_gebjahr", "Geburtsjahr", "auf den PDFs; ab 50 und 60 je 1 Tag Zusatzurlaub mehr (§ 12 Abs. 5)"], ["arbeitszeit", "Arbeitszeit (%)", "0 bis 100, Vollzeit = 100 · steht auf allen PDFs"], ["orgeinheit", "Organisationseinheit", "steht auf allen PDFs", "text"], ["set_ort", "Ort (für „Ort, Datum“ unter der Unterschrift)", "z. B. der Dienstort · wird nur eingetragen, wenn beim PDF „Name, Ort und Datum eintragen“ an ist", "text"], ["stellenz", "Stellenzeichen", "", "text"], ["persnr", "Personalnummer", "", "text"], ["set_eintritt", "Eintritt in die Behörde / Beginn des Beamtenverhältnisses", "Für die Dienstjubiläen (25, 40, 50 Jahre) zählt die Dienstzeit, nicht die Behörde – ein Wechsel der Behörde oder Dienststelle unterbricht sie nicht. Am besten den Beginn des Beamtenverhältnisses eintragen.", "date"], ["set_djbeginn", "Beginn der Jubiläumsdienstzeit (falls abweichend)", "nur ausfüllen, wenn anrechenbare Zeiten (z. B. Ausbildung, frühere Dienstherren) früher beginnen – hat Vorrang", "date"], ["set_dj25", "Jubiläumszuwendung 25 Jahre (€)", "§ 2 DJubV: 350 €"], ["set_dj40", "Jubiläumszuwendung 40 Jahre (€)", "§ 2 DJubV: 500 €"], ["set_dj50", "Jubiläumszuwendung 50 Jahre (€)", "§ 2 DJubV: 600 €"], ["set_djtage", "Sonderurlaub je Jubiläum (Arbeitstage)", "§ 19 Abs. 1 Nr. 3 SUrlV: 1 Arbeitstag"], ["set_ruhe", "Hinweis bei Ruhezeit unter 11 Std.", "§ 5 Abs. 3 AZV: 11 Std. am Stück je 24 Std. – nur Info, keine Sperre", ["Ja", "Nein"]], ["set_regel", "Regelzeit pro Tag (Std.)", "z. B. 8,2"], ["set_bl", "Bundesland (Feiertage, Ferien)", "", Object.keys(LAENDER)], ["set_hsfrei", "24./31.12. dienstfrei", "", ["Ja", "Nein"]], ["set_ferien", "Schulferien im Kalender anzeigen", "dezent als Wasserzeichen im Monat, für das Bundesland unter „Arbeitszeit und Stunden“ · eingebaut Herbst 2026 bis Sommer 2028 (KMK, ohne Gewähr) · neuere Jahre über ⚙︎ → Online-Daten → Aktualisieren", ["Nein", "Ja"]]]],
   ["DuZ – Dienst zu ungünstigen Zeiten", [["set_sf", "Sonn- und Feiertag (€/Std.)", "ganztägig 0–24 Uhr"], ["set_sa", "Samstag (€/Std.)", "ab „Samstag ab“ bis 20 Uhr"], ["set_saab", "Samstag ab (Uhr)", "volle Stunde, z. B. 13"], ["set_nacht", "Nacht Mo–Sa (€/Std.)", "20–6 Uhr, nicht an Sonn-/Feiertagen"], ["set_sonderab", "24./31.12., Oster-/Pfingstsa. ab (Uhr)", "ab da Sonn-/Feiertagssatz"], ["set_duzmin", "DuZ erst ab mehr als (Std./Monat)", "darunter kein DuZ"]]],
   ["Tagegeld", [["set_tgsatz", "Tagegeld (€/Tag)", "nur Art Dienst oder AD"], ["set_tgmin", "Tagegeld ab mehr als (Std.)", "Dienstzeit minus Rüstzeit"], ["set_ruest", "Rüstzeit (Std.)", "nur fürs Tagegeld abgezogen"], ["set_tgohne", "Tagegeld auch ohne Uhrzeiten", "Ja = Soll minus Rüstzeit zählt", ["Ja", "Nein"]]]],
   ["Stunden", [["set_mehr", "Hinweis bei Mehrarbeit über 5 Std. im Monat", "Brauche ich den Hinweis? Wenn dir ohnehin jede Überstunde 1:1 aufs Zeitkonto gutgeschrieben wird, in der Regel nicht. Dann kannst du ihn hier auf Nein stellen. Wichtig wird § 88 BBG erst, wenn Stunden nicht gutgeschrieben oder gekappt werden (z. B. bei einer Höchstgrenze im Gleitzeitkonto) oder wenn es um eine Auszahlung geht.\nWozu? Der Hinweis erinnert dich daran, dass du bei angeordneter oder genehmigter Mehrarbeit einen Anspruch auf Ausgleich haben kannst. So geht er nicht verloren.\nWas sagt das Gesetz? Nach § 88 BBG musst du ohne Vergütung über die regelmäßige Arbeitszeit hinaus Dienst tun, wenn zwingende dienstliche Verhältnisse das erfordern. Ist diese Mehrarbeit dienstlich angeordnet oder genehmigt und sind es im Monat mehr als 5 Stunden, bekommst du für die gesamte Mehrarbeit Dienstbefreiung, also Freizeitausgleich Stunde für Stunde. Bei Teilzeit sinkt die 5-Stunden-Grenze anteilig.\nFrist: Der Anspruch auf Dienstbefreiung verfällt nach einem Jahr (Ausschlussfrist).\nGeld statt Freizeit: Ist ein Ausgleich aus zwingenden dienstlichen Gründen nicht möglich, kann es Mehrarbeitsvergütung geben (§ 88 BBG, BMVergV). Voraussetzung: Die Mehrarbeit war schriftlich oder elektronisch angeordnet oder genehmigt und lag über 5 Stunden im Monat. Der Abfertigungsdienst der Zollverwaltung ist in der BMVergV ausdrücklich genannt. Der Satz je Stunde hängt von der Besoldungsgruppe ab (§ 4 BMVergV, Stand 2025 z. B. A 5–A 8 rund 18 €, A 9–A 12 rund 25 €). Ab 30 Minuten wird im Monat auf eine volle Stunde aufgerundet.\nJeder Monat zählt für sich: Die 5-Stunden-Grenze gilt für jeden Kalendermonat einzeln, nicht fürs Jahr. 12 Monate mit je 4 Std. sind zusammen 48 Std., bringen aber keinen Anspruch, weil kein einziger Monat über 5 Std. liegt. Das Jahr ist nur die Frist, in der der Freizeitausgleich genommen werden muss.\nBeispiel (Mehrarbeit vom Vorgesetzten angeordnet):\nMärz 4 Std.: unter der Grenze, kein Ausgleich.\nApril 5 Std.: Grenze genau erreicht, aber nicht überschritten, kein Ausgleich.\nMai 8 Std.: über 5 Std., also bekommst du alle 8 Std. als Freizeit zurück (z. B. einen freien Tag), spätestens bis Mai des nächsten Jahres. Geht das aus dienstlichen Gründen nicht, kann es Mehrarbeitsvergütung nach BMVergV geben.\nOhne Anordnung oder Genehmigung ist es keine Mehrarbeit nach § 88 BBG, auch wenn die App ein Plus zeigt.\nWichtig: Die App sieht nur, dass du mehr als dein Soll gearbeitet hast. Ob das rechtlich Mehrarbeit ist, also angeordnet oder genehmigt, oder nur normales Gleitzeit-Guthaben, weiß nur deine Dienststelle. Frag im Zweifel nach und lass dir die Anordnung geben.", ["Ja", "Nein"]], ["set_weregel", "WE/Feiertag: bis Regelzeit normal", "Nein = alles Überstunden (wie Excel)", ["Ja", "Nein"]], ["set_abzugda", "Abzug bei DA (Std.)", "leer = Regelzeit"], ["set_abzugf", "Abzug bei F (Std.)", "leer = Regelzeit"], ["set_fwe", "F-Tag fällig für Dienst an", "für den Abgleich Wochenende : F-Tage", ["Sa und So", "Sa, So und Feiertage"]], ["set_krplan", "Krank an geplantem Dienst", "gilt, wenn beim Tag „Krank“ und die geplanten Uhrzeiten stehen · Planzeit = Stunden wie geleistet (BVerwG 2 C 19.21) · Regelzeit = Regelzeit, auch am Wochenende · Aus = wie bisher · nie Zulagen, zählt für F-Tage", ["Aus", "Planzeit", "Regelzeit"]], ["set_warn", "Überstunden-Warnung ab (Std.)", "darüber orange"], ["set_manni", "Netto/Ist von Hand eintragen", "Ja = Felder beim Tag (wie Excel Spalte V/W)", ["Ja", "Nein"]], ["set_nfest", "Netto/Ist fest für normale Diensttage (Std.)", "z. B. 8,2 · leer = immer aus den Zeiten"], ["set_mobil", "Mobiles Arbeiten: Stunden pro Tag inkl. Pause", "gilt, wenn keine Uhrzeiten eingetragen sind"], ["set_mobilpause", "Mobiles Arbeiten: Pause (Min.)", "wird abgezogen, wenn beim Tag keine Pause gewählt ist"], ["set_nfestbis", "… gilt für Dienste bis (Std.)", "z. B. 8,25 → wird 8,2 · länger oder kürzer = aus den Zeiten"]]],
@@ -1394,7 +1411,7 @@ Object.assign(DEFAULTS, {set_a11y_text: "Wie iPhone", set_a11y_vorlesen: "Nein",
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
-  ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle, Eintritt, Dienstjubiläen", ["name", "amtsbez", "set_gebjahr", "orgeinheit", "stellenz", "persnr", "#Dienstjubiläum", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage"]],
+  ["pers", "👤", "Persönliche Angaben", "Name, Amt, Dienststelle, Eintritt, Dienstjubiläen", ["name", "amtsbez", "set_gebjahr", "orgeinheit", "set_ort", "stellenz", "persnr", "#Dienstjubiläum", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage"]],
   ["az", "🕒", "Arbeitszeit und Stunden", "Regelzeit, Feiertage, Netto/Ist, Mobiles Arbeiten, Pausen", ["arbeitszeit", "set_regel", "set_bl", "set_hsfrei", "#Stunden", "set_weregel", "set_warn", "set_mehr", "set_manni", "set_nfest", "set_nfestbis", "#Mobiles Arbeiten", "set_mobil", "set_mobilpause", "#Pausen (Wechseldienst)", "set_daapause", "set_pauseanr", "set_pausenacht", "#Arbeitsschutz", "set_ruhe"]],
   ["vorl", "📋", "Dienstvorlagen", "Häufige Dienste mit Namen – ein Tipp trägt alles ein", ["@vorl"]],
   ["abw", "🌴", "Urlaub, DA, F-Tage, Krank", "Urlaubsanspruch, Schulferien, Abzüge, F-Tag-Abgleich", ["set_urlaub", "set_ferien", "set_abzugda", "set_abzugf", "set_fwe", "set_krplan"]],
@@ -1453,8 +1470,8 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "set_a11y_vorlesen", "set_a11y_tempo", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
-    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr, _pvDone: state.settings._pvDone}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
+    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "set_a11y_vorlesen", "set_a11y_tempo", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "set_ort", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr, _pvDone: state.settings._pvDone, _pdfopt: state.settings._pdfopt}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
@@ -1807,7 +1824,7 @@ function makeBrueckePdf(y) {
   doc.setFillColor(...NAVY); doc.rect(0, 0, W, 74, "F");
   t("Urlaubsplaner " + y, M, 36, {s: 20, b: true, c: [255, 255, 255]});
   t("Brückentage und lange Freizeit mit wenig Urlaubstagen", M, 56, {s: 10.5, c: [205, 216, 236]});
-  t(blName + (set.hsfrei ? " · 24./31.12. dienstfrei" : ""), W - M, 36, {s: 9, c: [205, 216, 236], a: "right"}); if (name) t(name, W - M, 56, {s: 9, c: [205, 216, 236], a: "right"});
+  t(blName + (set.hsfrei ? " · 24./31.12. dienstfrei" : ""), W - M, 36, {s: 9, c: [205, 216, 236], a: "right"}); if (name) t(name, W - M, 56, {s: 9, c: [205, 216, 236], a: "right"}); else if (pdfOhneName()) { t("Name", W - M - 166, 56, {s: 7, c: [205, 216, 236], a: "right"}); pdfFeld(doc, "Name", W - M - 160, 46, 160, 14, {bg: [255, 255, 255], s: 9}); }
   let y0 = 96;
   const box = (txt, fill) => { const L = doc.splitTextToSize(A(txt), IW - 16); doc.setFillColor(...(fill || PALE)); doc.roundedRect(M, y0, IW, L.length * 11 + 10, 4, 4, "F"); doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...INK); doc.text(L, M + 8, y0 + 14); y0 += L.length * 11 + 18; };
   box("Samstag, Sonntag und Feiertage zählen nicht als Urlaubstage" + (set.hsfrei ? ", Heiligabend und Silvester sind dienstfrei" : "") + ". \"Faktor\" = freie Tage am Stück je Urlaubstag: 4,0 heißt z. B. 1 Urlaubstag für 4 freie Tage. Grün = besonders lohnend (Faktor ab 4). Deinen Dienstplan, Wochenenddienste und F-Tage bitte selbst berücksichtigen.");
@@ -2399,8 +2416,9 @@ function fillPdf() {
   let besOk = false; try { const R = calcMonth(y, m); besOk = !!gesamtAbr(abrechnung(R.S, R.det)); } catch (e) {}
   const it = (k, ic, t, sub, a, off) => `<button class="pl${off ? " off" : ""}" data-pdf="${k}" style="--a:${a}"><i>${ic}</i><span>${esc(t)}<small>${esc(sub)}</small></span><b>›</b></button>`;
   $("pBody").innerHTML = `<p class="note" style="margin:0 0 6px">Versand in eigener Verantwortung: Wohin du ein PDF schickst, entscheidest und verantwortest du selbst. </p><p class="note" style="margin:0 0 6px">Antippen = PDF erstellen. Danach im Teilen-Menü Mail, Drucken oder „In Dateien sichern“ wählen. Mit ‹ › den Monat wechseln.</p>` +
+    pdfOptHtml() +
     `<div class="phd">${esc(mn)}</div>` +
-    it("mon", "🗓", "Arbeitszeitnachweis " + MONATE_ANZ[m - 1], "Stunden, Tage, Zulagen, Urlaub, Überträge · A4 quer", "light-dark(#1f5fbf,#5b9bf0)") +
+    it("mon", "🗓", "Arbeitszeitnachweis " + MONATE_ANZ[m - 1], pdfInhaltTxt() + " · A4 quer", "light-dark(#1f5fbf,#5b9bf0)") +
     it("zul", "💶", "Zulagen " + MONATE_ANZ[m - 1], "DuZ, Zulage wechselnde Zeiten, Tagegeld · brutto und netto", "light-dark(#b5651d,#e0954f)") +
     it("abr", "🧾", "Monatsabrechnung " + MONATE_ANZ[m - 1], besOk ? "Gehalt + Zulagen, wie die Bezügemitteilung" : "Erst ⚙︎ → Einkommen → Gehalt mitrechnen = Ja", "light-dark(#1e8a4c,#46c07a)", !besOk) +
     `<div class="phd">Jahr ${y}</div>` +
@@ -2411,6 +2429,26 @@ function fillPdf() {
     it("icsj", "📅", "Kalenderdatei Jahr " + y, "alle Einträge des Jahres auf einmal", "light-dark(#c0392b,#ff7b6b)") +
     `<p class="note" style="margin:2px 2px 0">iPhone: im Teilen-Menü „Mail“ an dich selbst, dann in der Mail den Anhang antippen und „Alle hinzufügen“. Nochmal übernehmen ersetzt die Einträge der gleichen Tage. Was drin ist, stellst du über das 📅-Symbol unten ein.</p>`;
 }
+const PDF_TEILE = [["kz", "Kennzahlen oben", "die großen Kacheln (Überstunden, Mehr-/Minderstunden, Nacht, Zulagen)"], ["zul", "Zulagen", "Block „Geld“ sowie die Spalten DuZ € und Tagegeld"],
+  ["ue", "Überstunden und Überträge", "Überstunden gesamt, Übertrag aus dem Vormonat, Block „Überträge“"], ["url", "Urlaub und Abwesenheit", "Krank, DA, F-Tage, Zusatz- und Erholungsurlaub, Resturlaub"],
+  ["nacht", "Nacht und Wechseldienst", "Nachtstunden, Dienstpaare, Wochenenddienste, Spalte Nacht"], ["term", "Termine", "Sport, Schießen, Schießtest, Einsatztraining"]];
+function pdfInhaltTxt() { const O = pdfOpt(), n = PDF_TEILE.filter(p => O[p[0]]).map(p => p[1]); return "Zeittabelle" + (n.length ? ", " + n.join(", ") : " (nur Zeiten)"); }
+function pdfOptHtml() {
+  const O = pdfOpt(), an = PDF_TEILE.filter(p => O[p[0]]).length;
+  const cb = (k, t, sub) => `<label class="chk"><input type="checkbox" data-po="${k}"${O[k] ? " checked" : ""}><span><b>${esc(t)}</b><small>${esc(sub)}</small></span></label>`;
+  return cb("pers", "Name, Ort und Datum eintragen", O.pers ? "An: Name und persönliche Angaben stehen im PDF, unter der Unterschrift „Ort, Datum“ von heute." : "Aus: PDF ohne Namen. Name, Ort und Datum bleiben leere Felder – ausfüllbar in jedem PDF-Programm oder von Hand nach dem Ausdruck.") +
+    `<details class="pinh"${pdfOptAuf ? " open" : ""}><summary>Inhalt Arbeitszeitnachweis <small>(${an} von ${PDF_TEILE.length})</small></summary>` +
+    `<p class="note" style="margin:0 0 4px">Die Tagesaufstellung mit allen Zeiten ist immer dabei. Die Auswahl gilt auch für den PDF-Versand.</p>` +
+    PDF_TEILE.map(p => cb(p[0], p[1], p[2])).join("") + `</details>`;
+}
+let pdfOptAuf = false;
+$("pBody").addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("pinh")) pdfOptAuf = e.target.open; }, true);
+$("pBody").addEventListener("change", e => {
+  const i = e.target.closest("[data-po]"); if (!i) return;
+  const O = Object.assign({}, state.settings._pdfopt || {}); O[i.dataset.po] = i.checked;
+  state.settings._pdfopt = O; state.settingsT = Date.now(); persist("settings");
+  const sc = $("pBody").scrollTop; fillPdf(); $("pBody").scrollTop = sc;
+});
 $("pBody").addEventListener("click", e => {
   const b = e.target.closest("[data-pdf]"); if (!b) return;
   const y = pY, m = pM, mn = MONATE_ANZ[m - 1] + " " + y;
@@ -2450,6 +2488,7 @@ function makePdf(y, m) {
   const A = x => String(x).replace(/\u2212/g, "-");
   const sg = x => A(deS(x)), nn = x => de(x), eu = x => de(x) + " €";
   const name = setting("name"), vm = m === 1 ? "Vorjahr" : MONATE_ANZ[m - 2], fm = MONATE_ANZ[m % 12];
+  const O = pdfOpt(), leer = pdfOhneName();
   doc.setProperties({title: "Arbeitszeit " + MONATE_ANZ[m - 1] + " " + y + (name ? " – " + name : ""), author: name || ""});
 
   // Kopf
@@ -2458,14 +2497,15 @@ function makePdf(y, m) {
   t(MONATE_ANZ[m - 1] + " " + y, M, 43, {s: 21, b: true, c: WHITE});
   if (persLine()) t(persLine(), M + 200, 43, {s: 8, c: [205, 218, 240], w: 330});
   if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
-  t("Regelzeit " + A(setting("set_regel")) + " Std./Tag  ·  " + setting("set_bl") + "  ·  " + S.tage + " Tage, " + Object.keys(md.days).filter(k => hasData({days: {x: md.days[k]}})).length + " mit Eintrag", W - M, name ? 42 : 34, {s: 8, c: [205, 218, 240], a: "right", w: 300});
+  else if (leer) { t("Name", W - M - 192, 23, {s: 7, b: true, c: [205, 218, 240], a: "right"}); pdfFeld(doc, "Name", W - M - 186, 11, 186, 17, {bg: WHITE, s: 10}); }
+  t("Regelzeit " + A(setting("set_regel")) + " Std./Tag  ·  " + setting("set_bl") + "  ·  " + S.tage + " Tage, " + Object.keys(md.days).filter(k => hasData({days: {x: md.days[k]}})).length + " mit Eintrag", W - M, name || leer ? 42 : 34, {s: 8, c: [205, 218, 240], a: "right", w: 300});
 
   // Große Kennzahlen
   let y0 = 66;
-  const tiles = [["Überstunden gesamt", sg(S.ueber) + " Std.", S.ueber > S.set.warn ? ORANGE : NAVY, WHITE],
+  const tiles = !O.kz ? [] : [O.ue && ["Überstunden gesamt", sg(S.ueber) + " Std.", S.ueber > S.set.warn ? ORANGE : NAVY, WHITE],
     ["Mehr-/Minderstunden Monat", sg(S.saldo) + " Std.", PALE, S.saldo < -0.004 ? RED : S.saldo > 0.004 ? GREEN : INK],
-    ["Nachtstunden 20–6 Uhr", nn(S.nacht) + " Std.", PALE, INK],
-    ["Zulagen netto + Tagegeld", de(S.st.netto - S.tg) + " + " + de(S.tg) + " €", PALE, INK]];
+    O.nacht && ["Nachtstunden 20–6 Uhr", nn(S.nacht) + " Std.", PALE, INK],
+    O.zul && ["Zulagen netto + Tagegeld", de(S.st.netto - S.tg) + " + " + de(S.tg) + " €", PALE, INK]].filter(Boolean);
   const tw = (IW - 3 * 8) / 4;
   tiles.forEach(([l, v, bg, fg], i) => {
     const x = M + i * (tw + 8); box(x, y0, tw, 40, bg, 6);
@@ -2475,41 +2515,48 @@ function makePdf(y, m) {
   });
 
   // Gegliederte Blöcke (je Block: Titel + Zeilen „Bezeichnung … Wert“)
+  let RH = 9.8;
   const block = (x, y, w, title, rows) => {
     t(title, x, y, {s: 8.5, b: true, c: MID});
     doc.setDrawColor(...MID); doc.setLineWidth(0.7); doc.line(x, y + 3, x + w, y + 3);
     rows.forEach(([l, v, bold], i) => {
-      const yy = y + 12.5 + i * 9.8;
-      if (bold) { box(x, yy - 7.4, w, 9.8, PALE); }
+      const yy = y + 12.5 + i * RH;
+      if (bold) { box(x, yy - 7.4, w, RH, PALE); }
       t(l, x + 2, yy, {s: 7.2, b: !!bold, w: w - 76});
       t(A(v), x + w - 2, yy, {s: 7.5, b: true, a: "right", w: 74});
     });
-    return y + 12.5 + rows.length * 9.8;
+    return y + 12.5 + rows.length * RH;
   };
   const SB = 238, TW = IW - SB - 14, sx = M + TW + 14, bw = SB, bx = () => sx;
-  const yTop = 118; let ys0 = yTop;
+  const yTop = tiles.length ? 118 : 72; let ys0 = yTop;
+  const BL = []; const block0 = block; const blockL = (x, y, w, title, rows) => { BL.push([title, rows]); return y; };
   const tgTxt = S.tgTage ? S.tgTage + " × " + de(S.set.tgSatz) + " €" : "keine Tage";
-  const e1 = ys0 = block(bx(0), ys0, bw, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)],
-    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1], ["Pausen angerechnet", nn(S.pauseAnr)]].concat(S.sportStd ? [["davon Sporttreff", nn(S.sportStd)]] : []).concat(S.hundUebStd ? [["davon Hundeübung", nn(S.hundUebStd)]] : []).concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
-  const e2 = ys0 = block(bx(1), ys0 + 7, bw, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
+  blockL(0, 0, 0, "Arbeitszeit (Std.)", [["Soll", nn(S.soll)], ["Ist", nn(S.ist)], ["Mehr-/Minderstunden", sg(S.saldo)]].concat(O.ue ? [
+    ["Übertrag aus " + vm, sg(carry.ue)], ["Überstunden gesamt", sg(S.ueber), 1]] : []).concat([["Pausen angerechnet", nn(S.pauseAnr)]]).concat(S.sportStd ? [["davon Sporttreff", nn(S.sportStd)]] : []).concat(S.hundUebStd ? [["davon Hundeübung", nn(S.hundUebStd)]] : []).concat(S.hundStd ? [["davon Hund (Pflege + Termine)", nn(S.hundStd)]] : []));
+  if (O.zul) blockL(0, 0, 0, "Geld (€)", [["DuZ (" + nn(S.duzStd) + " Std.)", nn(S.duz)], ["Zulage wechselnde Zeiten", nn(S.dwz)],
     ].concat(S.hundAE ? [["Aufwandsentsch. Diensthund", nn(S.hundAE)]] : []).concat([["Brutto ohne Tagegeld", eu(S.gesamt - S.tg), 1],
     ["davon steuerfrei / steuerpflichtig", nn(S.st.frei - S.tg) + " / " + nn(S.st.pfl)], ["Lohnsteuer + KiSt + Soli" + (S.st.Q.genau ? "" : " (" + nf(S.st.Q.lst) + " %)"), "- " + nn(S.st.abz)],
     ["Netto ohne Tagegeld", eu(S.st.netto - S.tg), 1], ["+ Tagegeld gesondert (" + tgTxt + ")", nn(S.tg)], ["= Gesamtbetrag Zulagen", eu(S.st.netto), 1]]));
-  const e3 = ys0 = block(bx(2), ys0 + 7, bw, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
+  if (O.nacht) blockL(0, 0, 0, "Nacht und Wechseldienst", [["Nachtstunden 20–6", nn(S.nacht)], ["davon 0–6 Uhr", nn(S.n06)],
     ["Dienstpaare (7–17 Std.)", S.paare + " von " + S.set.paare], ["Dienste Sa/So/Feiertag", String(S.we)],
     ["Wechseldienst erfüllt", S.ok ? "ja" : "nein", 1], ["Zusatzurlaub (½ Tag)", S.zuHalb ? "½ Tag" : "kein"]]);
 
   const tm = S.termin;
   const K = yr.konto[m - 1];
-  const f1b = ys0 = block(bx(0), ys0 + 7, bw, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f], [(setting("set_fwe") === "Sa und So" ? "Wochenende" : "Wochenende/Feiertag") + " : F-Tage (" + fText(fBilanz(y, m)).replace(" ✔", "") + ")", fMonat(y, m).we + " : " + S.f, Math.abs(fBilanz(y, m)) > 1e-9],
+  if (O.url) blockL(0, 0, 0, "Urlaub und Abwesenheit (Tage)", [["Krank · DA / F", S.krank + " · " + S.da + " / " + S.f], [(setting("set_fwe") === "Sa und So" ? "Wochenende" : "Wochenende/Feiertag") + " : F-Tage (" + fText(fBilanz(y, m)).replace(" ✔", "") + ")", fMonat(y, m).we + " : " + S.f, Math.abs(fBilanz(y, m)) > 1e-9],
     ["Zusatzurlaub " + nf(K.zuStart + K.plus) + " - " + nf(K.ausZu) + " genommen" + (K.manZu ? " (eingetr.)" : ""), nf(K.zuEnde)],
     ["Erholungsurlaub " + nf(K.erStart) + " - " + nf(K.ausEr) + " genommen" + (K.manEr ? " (eingetr.)" : ""), nf(K.erEnde)],
     ["= Resturlaub Monatsende", nf(K.ende), 1]]);
-  const f2b = ys0 = block(bx(1), ys0 + 7, bw, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
+  if (O.ue) blockL(0, 0, 0, "Überträge (" + vm + " > " + fm + ")", [["Überstunden", sg(carry.ue) + "  >  " + sg(S.ueber)],
     ["Nachtstd. (Zulage)", nn(carry.nvor) + "  >  " + nn(S.nUeb)], ["Zusatzurlaub (Std.)", nn(carry.zuvor) + "  >  " + nn(S.zuUeb)]]);
-  const f3b = ys0 = block(bx(2), ys0 + 7, bw, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
+  if (O.term) blockL(0, 0, 0, "Termine", [["Sport", tm["Sport"] + " (Jahr " + yr.tm[0].done + "/" + nf(yr.tm[0].soll) + ")"],
     ["Schießen", tm["Schießen"] + " (Jahr " + yr.tm[1].done + "/" + nf(yr.tm[1].soll) + ")"], ["Schießtest", tm["Schießtest"] + " (Jahr " + yr.tm[2].done + "/" + nf(yr.tm[2].soll) + ")"],
     ["Einsatztraining", tm["Einsatztraining"] + " (Jahr " + yr.tm[3].done + "/" + nf(yr.tm[3].soll) + ")"]]);
+  { // Zeilenhöhe so wählen, dass alle gewählten Blöcke über die Unterschrift passen
+    const nR = BL.reduce((a, b) => a + b[1].length, 0), frei = H - 30 - 34 - yTop - BL.length * 12.5 - (BL.length - 1) * 7;
+    RH = Math.max(7.6, Math.min(9.8, frei / Math.max(1, nR)));
+    BL.forEach(([ti, rows], i) => { ys0 = block0(sx, ys0 + (i ? 7 : 0), bw, ti, rows); });
+  }
   y0 = yTop;
 
   // Tagesaufstellung
@@ -2518,7 +2565,11 @@ function makePdf(y, m) {
   y0 += 6;
   const cols = [["Datum", 50, "l"], ["Art", 58, "l"], ["Dienst 1", 56, "c"], ["Dienst 2", 56, "c"], ["Pause", 28, "r"], ["Netto", 32, "r"], ["Soll", 28, "r"],
     ["Saldo", 34, "r"], ["Nacht", 30, "r"], ["DuZ €", 34, "r"], ["Tagegeld", 38, "r"], ["Termin / Feiertag / Bemerkung", 0, "l"]];
+  const KEEP = cols.map((c, i) => !((i === 9 || i === 10) && !O.zul) && !(i === 8 && !O.nacht));
+  const flt = a => a.filter((_, i) => KEEP[i]);
+  const colsA = cols; cols.splice(0, cols.length, ...flt(colsA.slice()));
   cols[cols.length - 1][1] = TW - cols.reduce((a, c) => a + c[1], 0);
+  const SAL = cols.findIndex(c => c[0] === "Saldo");
   const rh = Math.min(13.2, (H - 58 - y0 - 15 - 15) / S.tage);
   box(M, y0, TW, 15, NAVY);
   let x = M; cols.forEach(([l, w, al]) => { t(l, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, y0 + 10.5, {s: 7, b: true, c: WHITE, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5}); x += w; });
@@ -2532,11 +2583,11 @@ function makePdf(y, m) {
     const noteTxt = [vlStd(e) ? "Verlängerung " + vlTxt(e) + " Std." : "", e.termin === "Einsatztraining" ? "ETR" : e.termin, out[p + "feiertag"], dayMan(e) ? "Netto/Ist von Hand" : "", e.plus && num(e.plus) ? "Korrektur " + (num(e.plus) > 0 ? "+" : "") + String(e.plus).replace(".", ",") + " Std." : "", e.bem].filter(Boolean).join(" · ");
     const sal = out[p + "saldo"] || "";
     const vals = [WT2[dt.getDay()] + " " + pad2(d) + "." + pad2(m) + ".", art, e.b1 && e.e1 ? e.b1 + "–" + e.e1 : "", e.b2 && e.e2 ? e.b2 + "–" + e.e2 : "",
-      e.pause && e.pause !== "0" ? e.pause : "", out[p + "netto"] || "", out[p + "soll"] || "", sal, out[p + "nacht"] || "", out[p + "duz"] || "", out[p + "tg"] || "", noteTxt];
+      e.pause && e.pause !== "0" ? e.pause : "", out[p + "netto"] || "", out[p + "soll"] || "", sal, out[p + "nacht"] || "", out[p + "duz"] || "", out[p + "tg"] || "", noteTxt].filter((_, i) => KEEP[i]);
     x = M;
     cols.forEach(([l, w, al], i) => {
       const v = vals[i];
-      const c = i === 7 && sal ? (sal[0] === "-" ? RED : GREEN) : i === 0 && st !== "wt" ? INK : INK;
+      const c = i === SAL && sal ? (sal[0] === "-" ? RED : GREEN) : i === 0 && st !== "wt" ? INK : INK;
       t(v, al === "r" ? x + w - 3 : al === "c" ? x + w / 2 : x + 3, yy + rh - 3.2, {s: Math.min(7.5, rh * 0.62), b: i === 0 && st !== "wt" || i === 2 || i === 3, c, a: al === "r" ? "right" : al === "c" ? "center" : "left", w: w - 5});
       x += w;
     });
@@ -2545,19 +2596,20 @@ function makePdf(y, m) {
   // Summenzeile
   const ys = y0 + S.tage * rh;
   box(M, ys, TW, 15, PALE);
-  const sumV = ["Summe", "", "", "", "", "", nn(S.soll), sg(S.saldo), nn(S.nacht), nn(S.duz), nn(S.tg), ""];
   let nsum = 0; for (let d = 1; d <= S.tage; d++) { const v = out["r" + d + "_netto"]; if (v) nsum += num(v); }
-  sumV[5] = nn(nsum);
+  const sumV = ["Summe", "", "", "", "", nn(nsum), nn(S.soll), sg(S.saldo), nn(S.nacht), nn(S.duz), nn(S.tg), ""].filter((_, i) => KEEP[i]);
   x = M; cols.forEach(([l, w, al], i) => { t(sumV[i], al === "r" ? x + w - 3 : x + 3, ys + 10.5, {s: 7.5, b: true, a: al === "r" ? "right" : "left", w: w - 5}); x += w; });
   doc.setDrawColor(...NAVY); doc.setLineWidth(0.8); doc.line(M, ys, M + TW, ys);
-  t("Netto = Dienstzeit minus Pause. Ist enthält zusätzlich Urlaub/Krank (Soll gutgeschrieben), DA/F (Regelzeit abgezogen) und +/- Korrekturen. DuZ erst ab mehr als " + A(setting("set_duzmin")) + " Std. im Monat.",
+  t("Netto = Dienstzeit minus Pause. Ist enthält zusätzlich Urlaub/Krank (Soll gutgeschrieben), DA/F (Regelzeit abgezogen) und +/- Korrekturen." + (O.zul ? " DuZ erst ab mehr als " + A(setting("set_duzmin")) + " Std. im Monat." : ""),
     M, ys + 25, {s: 6.3, c: GREY, w: TW});
 
   // Unterschrift + Fußzeile
   const yf = H - 30, hw = (SB - 12) / 2;
   doc.setDrawColor(...GREY); doc.setLineWidth(0.5);
   doc.line(sx, yf - 10, sx + hw, yf - 10); doc.line(sx + hw + 12, yf - 10, sx + SB, yf - 10);
-  t("Datum, Unterschrift", sx, yf - 2, {s: 6.5, c: GREY}); t("Gesehen / Vorgesetzte(r)", sx + hw + 12, yf - 2, {s: 6.5, c: GREY});
+  if (leer) pdfFeld(doc, "Ort, Datum", sx, yf - 23, hw, 12, {bg: PALE, s: 8}); else t(pdfOrtDatum(), sx + 1, yf - 13, {s: 7.5, w: hw - 2});
+  pdfFeld(doc, "Gesehen Ort, Datum", sx + hw + 12, yf - 23, hw, 12, {bg: PALE, s: 8});
+  t("Ort, Datum, Unterschrift", sx, yf - 2, {s: 6.5, c: GREY}); t("Gesehen / Vorgesetzte(r)", sx + hw + 12, yf - 2, {s: 6.5, c: GREY});
   const n = new Date();
   t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Angaben ohne Gewähr", W / 2, H - 8, {s: 6, c: GREY, a: "center"});
   const fn = "Arbeitszeit " + y + "-" + pad2(m) + " " + MONATE_ANZ[m - 1] + (name ? " " + name.replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
@@ -2598,7 +2650,7 @@ function makeYearPdf(y) {
   doc.setProperties({title: "Jahresübersicht " + y});
   rect(M, H - 42, W - 2 * M, 28, DARK);
   txt("Jahresübersicht " + y, M + 8, H - 33, 14, true, [255, 255, 255]);
-  if (setting("name")) txt("Name: " + setting("name"), W - M - 8, H - 26, 10, true, [255, 255, 255], "right", 300);
+  if (setting("name")) txt("Name: " + setting("name"), W - M - 8, H - 26, 10, true, [255, 255, 255], "right", 300); else if (pdfOhneName()) { txt("Name:", W - M - 182, H - 26, 9, true, [255, 255, 255], "right"); pdfFeld(doc, "Name", W - M - 178, 16, 170, 14, {bg: [255, 255, 255], s: 9}); }
   if (persLine()) txt(persLine(), W - M - 8, H - 37, 7.5, false, [215, 225, 245], "right", 420);
   const tiles = [["ÜBERSTUNDEN GESAMT", fmtS(Y.ueber)], ["davon dieses Jahr", fmtS(Y.saldo)], ["Nachtstunden", f1(Y.nacht)], ["DuZ gesamt (€)", f1(Y.duz)],
     ["Resturlaub (Tage)", A(nf(Y.rest))], ["Termine offen", String(Y.tmOffen)], ["Tagegeld gesamt (€)", f1(Y.tg)], ["Zulage wechs. Zeiten (€)", f1(Y.dwz)],
@@ -2648,7 +2700,7 @@ function makeYearPdf(y) {
   // 1.94: Seite 2 – Jahreskalender mit Farben, Legende und Summen
   { doc.addPage("a4", "landscape"); const J = jkDaten(y), WK = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], KC = {}; JK_KAT.forEach(([k, , , c]) => KC[k] = c);
     rect(M, H - 42, W - 2 * M, 28, DARK); txt("Jahreskalender " + y, M + 8, H - 33, 14, true, [255, 255, 255]);
-    if (setting("name")) txt("Name: " + setting("name"), W - M - 8, H - 26, 10, true, [255, 255, 255], "right", 300);
+    if (setting("name")) txt("Name: " + setting("name"), W - M - 8, H - 26, 10, true, [255, 255, 255], "right", 300); else if (pdfOhneName()) { txt("Name:", W - M - 182, H - 26, 9, true, [255, 255, 255], "right"); pdfFeld(doc, "Name", W - M - 178, 16, 170, 14, {bg: [255, 255, 255], s: 9}); }
     const calW = 560, mw = (calW - 3 * 10) / 4, cs = mw / 7, mh = 16 + 7 * cs, top = H - 56;
     J.M.forEach(({m, T}, i) => { const cx = M + (i % 4) * (mw + 10), cy = top - Math.floor(i / 4) * (mh + 8);
       txt(MONATE_ANZ[m - 1], cx, cy - 9, 8.5, true, DARK);
@@ -2822,6 +2874,7 @@ function makeAbrPdf(y, m) {
   t("MONATSABRECHNUNG GEHALT + ZULAGEN", M, 20, {s: 8, b: true, c: [175, 195, 230]});
   t(MONATE_ANZ[m - 1] + " " + y, M, 47, {s: 21, b: true, c: WHITE});
   if (name) t(name, W - M, 26, {s: 12, b: true, c: WHITE, a: "right", w: 250});
+  else if (pdfOhneName()) { t("Name", W - M - 192, 25, {s: 7, b: true, c: [205, 218, 240], a: "right"}); pdfFeld(doc, "Name", W - M - 186, 13, 186, 17, {bg: WHITE, s: 10}); }
   if (persLine()) t(persLine(), W - M, 44, {s: 7.5, c: [205, 218, 240], a: "right", w: 300});
   let q = 76; const tw = (IW - 24) / 4;
   [["Gesamtbrutto", G.brutto], ["Gesetzl. Abzüge", -G.abz], ["Gesetzliches Netto", G.netto], ["Auszahlung", G.aus]].forEach(([l, v], i) => {
@@ -2868,6 +2921,7 @@ function makeZulPdf(y, m) {
   t("ZULAGEN UND EXTRAZAHLUNGEN", M, 18, {s: 8, b: true, c: [175, 195, 230]});
   t(MONATE_ANZ[m - 1] + " " + y, M, 43, {s: 21, b: true, c: WHITE});
   if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
+  else if (pdfOhneName()) { t("Name", W - M - 192, 23, {s: 7, b: true, c: [205, 218, 240], a: "right"}); pdfFeld(doc, "Name", W - M - 186, 11, 186, 17, {bg: WHITE, s: 10}); }
   if (persLine()) t(persLine(), W - M, 42, {s: 8, c: [205, 218, 240], a: "right", w: 360});
   let y0 = 66; const tw = (IW - 24) / 4;
   const AB = abrechnung(Z.S, calcMonth(y, m).det);
@@ -2923,6 +2977,7 @@ function makeZulPdf(y, m) {
   t("ABRECHNUNG ZULAGEN – BRUTTO UND NETTO" + (AB.Q.genau ? "" : " (SCHÄTZUNG)"), M, 18, {s: 8, b: true, c: [175, 195, 230]});
   t(MONATE_ANZ[m - 1] + " " + y, M, 43, {s: 21, b: true, c: WHITE});
   if (name) t(name, W - M, 24, {s: 13, b: true, c: WHITE, a: "right", w: 260});
+  else if (pdfOhneName()) { t("Name", W - M - 192, 23, {s: 7, b: true, c: [205, 218, 240], a: "right"}); pdfFeld(doc, "Name", W - M - 186, 11, 186, 17, {bg: WHITE, s: 10}); }
   if (persLine()) t(persLine(), W - M, 42, {s: 8, c: [205, 218, 240], a: "right", w: 360});
   let q = 66; const tw2 = (IW - 32) / 5;
   [["Brutto ohne Tagegeld", AB.bruttoO], ["Steuerbrutto", AB.pfl], ["Abzüge", -AB.abz], ["+ Tagegeld (gesondert)", AB.tg], ["Gesamtbetrag netto", AB.netto]].forEach(([l, v], i) => {
@@ -2991,7 +3046,8 @@ function makeZuPdf(y) {
   // Kopfzeile wie Vorlage: Wert über der Linie, Bezeichnung darunter
   const hf = [["Amtsbez.", setting("amtsbez"), 70], ["Name, Vorname", name, 170], ["Geburtsjahr", setting("set_gebjahr"), 70], ["Arbeitszeit", azProz(), 90], ["Organisationseinheit", setting("orgeinheit"), 0]];
   hf[4][2] = IW - hf.reduce((a, x) => a + x[2], 0) + 0; let x = M; doc.setDrawColor(0); doc.setLineWidth(0.6);
-  hf.forEach(([l, v, w]) => { t(v, x + 2, 72, {s: 9.5, b: true, w: w - 8}); doc.line(x, 76, x + w - 6, 76); t(l, x + 2, 85, {s: 6.5, c: GREY}); x += w; });
+  const leer = pdfOhneName();
+  hf.forEach(([l, v, w], i) => { if (leer && i !== 3) pdfFeld(doc, l, x, 60, w - 6, 15, {s: 9}); else t(v, x + 2, 72, {s: 9.5, b: true, w: w - 8}); doc.line(x, 76, x + w - 6, 76); t(l, x + 2, 85, {s: 6.5, c: GREY}); x += w; });
   // Tabelle
   const cw0 = [70, 40, 42, 40, 40, 30, 40, 40, 40, 30, 40, 87.28], cwf = IW / cw0.reduce((a, b) => a + b, 0), cw = cw0.map(w => w * cwf);
   const cx = []; x = M; cw.forEach(w => { cx.push(x); x += w; });
@@ -3035,6 +3091,9 @@ function makeZuPdf(y) {
   [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l]) => {
     t(l, xx, y0, {s: 9.5, b: true});
     doc.setLineWidth(0.6); doc.line(xx, y0 + 26, xx + hw, y0 + 26); t("Ort, Datum", xx, y0 + 34, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 34, {s: 6.5, c: GREY});
+    const ich = xx === M;
+    if (ich && !leer) { t(pdfOrtDatum(), xx + 2, y0 + 22, {s: 9, w: hw * 0.45 - 8}); t([name, setting("amtsbez")].filter(Boolean).join(", "), xx + hw * 0.45, y0 + 22, {s: 9, w: hw * 0.55}); }
+    else { const p = ich ? "" : "Sachlich richtig "; pdfFeld(doc, p + "Ort, Datum", xx, y0 + 11, hw * 0.45 - 8, 14, {s: 9}); pdfFeld(doc, p + "Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 11, hw * 0.55, 14, {s: 9}); }
     doc.line(xx, y0 + 60, xx + hw, y0 + 60); t("Unterschrift", xx, y0 + 68, {s: 6.5, c: GREY}); });
   const n = new Date();
   t("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION + " · Schätzung zur Kontrolle, verbindlich ist die Personalstelle.", M, 582, {s: 6.5, c: GREY});
@@ -3044,14 +3103,16 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214i"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214j"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
   e.preventDefault(); e.stopPropagation(); toast("PDF wird vorbereitet …");
   ladePdf().then(() => b.click(), () => toast("PDF-Programm konnte nicht geladen werden. Bitte einmal mit Internet öffnen."));
 }, true);
-window.__az = {ladePdf, hinweise, vorjahrRest, vglHtml, calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
+{ const W2 = f => function (...a) { PDF_MASKE++; try { return f.apply(this, a); } finally { PDF_MASKE--; } };
+  makePdf = W2(makePdf); makeZulPdf = W2(makeZulPdf); makeAbrPdf = W2(makeAbrPdf); makeYearPdf = W2(makeYearPdf); makeZuPdf = W2(makeZuPdf); }
+window.__az = {pdfOpt, ladePdf, hinweise, vorjahrRest, vglHtml, calOpen, makeBrueckePdf, brueckenPlan, makeIcs, icsText, fillPlan, openPlan, planTap, fMonat, makeAbrPdf, abrechnung, makeZuPdf, zuHerkunft, calcMonth, calcYear, makePdf, makeYearPdf, makeZulPdf, zulData, state: () => state, persist};
 
 // ---------- Online-Daten (1.47): Schulferien, Feiertage, Sport – Handkorrekturen haben immer Vorrang
 // Quellen ohne Schlüssel: OpenHolidays (Ferien/Feiertage), OpenLigaDB (Fußball), Jolpica-F1 (Formel 1).
@@ -3513,6 +3574,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlSti
 
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.03", "14.12.2026", ["PDF-Menü: Haken „Name, Ort und Datum eintragen“. Aus = PDF ohne Namen, Name, Ort und Datum sind leere Felder, die man in jedem PDF-Programm oder von Hand ausfüllen kann.", "Arbeitszeitnachweis: Inhalt wählbar (Kennzahlen, Zulagen, Überstunden und Überträge, Urlaub, Nacht und Wechseldienst, Termine). Die Zeittabelle ist immer dabei.", "Neues Feld ⚙︎ → Persönliche Angaben → Ort (für „Ort, Datum“ unter der Unterschrift)."]],
   ["2.02", "14.12.2026", ["Vorlesen direkt in der App: ⚙︎ → Barrierefreiheit → Vorlesen. Antippen liest vor, der 🔊-Knopf liest die ganze Ansicht.", "Textgröße mit Namen: Wie iPhone, Normal, Groß, Sehr groß, Riesig.", "Dieses Fenster „Was ist neu?“ – jederzeit wieder unter ⚙︎ oben neben der Version."]],
   ["2.01", "14.12.2026", ["Neuer Reiter ⚙︎ → Barrierefreiheit: Textgröße, hoher Kontrast, fette Schrift, Bewegung reduzieren, Links unterstreichen, Ferien-Schrift.", "Anleitung zu VoiceOver und den iPhone-Bedienungshilfen."]],
   ["2.00", "14.12.2026", ["Barrierefreiheit: Zoomen mit zwei Fingern, iPhone-Textgröße, VoiceOver liest Jahreskalender und Fensternamen, kräftigere Kontraste, größere Tippflächen."]],
