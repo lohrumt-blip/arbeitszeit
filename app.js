@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.10";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Reiter Anleitung";
+const APP_VERSION = "Version 2.11";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Feldbreiten";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -3624,6 +3624,20 @@ $("vlBtn").onclick = () => { const b = $("vlBtn");
   b.classList.add("an"); vlSprich(vlAnsicht()); };
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlStimme = null; };
 
+// ---------- 2.11: Felder, deren Inhalt nicht in die rechte Spalte passt, bekommen die ganze Breite
+const felderCtx = document.createElement("canvas").getContext("2d");
+function felderPass() {
+  document.querySelectorAll(".set:not(.full) select, .set:not(.full) input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=time]):not([type=range])").forEach(e => {
+    if (!e.offsetParent || e.closest(".hs, table")) return; const set = e.closest(".set"); if (!set) return;
+    let eng = false;
+    if (e.tagName === "SELECT") { const o = e.options[e.selectedIndex]; if (o) { const cs = getComputedStyle(e); felderCtx.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; eng = felderCtx.measureText(o.text).width > e.clientWidth - 26; } }
+    else eng = e.scrollWidth > e.clientWidth + 2;
+    if (eng) set.classList.add("full");
+  });
+}
+let felderT = 0; const felderBald = () => { if (!felderT) felderT = requestAnimationFrame(() => { felderT = 0; felderPass(); }); };
+document.addEventListener("toggle", felderBald, true); window.addEventListener("resize", felderBald); document.addEventListener("change", felderBald, true); document.addEventListener("click", felderBald, true);
+new MutationObserver(felderBald).observe(document.body, {childList: true, subtree: true});
 // ---------- 2.08: Anleitung direkt in der App (anleitung.js). BEI JEDER ÄNDERUNG HIER MITPFLEGEN!
 const ANLEITUNG = [
   {ic: "🚀", t: "Erster Start", k: "einmal einrichten", p: ["Tippe unten auf **⚙︎**, Reiter **🕒 Dienst**.", "Unter „Arbeitszeit und Stunden“ trägst du Regelzeit, Bundesland und Arbeitszeit in Prozent ein.", "Unter „Persönliche Angaben“ stehen Name und Amtsbezeichnung. Beides erscheint auf den PDFs.", "Wer Zulagen will, richtet „Zulagen“ und unter **🧩 Extras** „Einkommen: Gehalt und Steuer“ ein."]},
@@ -3641,6 +3655,7 @@ const ANLEITUNG = [
 document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.11", "14.12.2026", ["Felder, deren Inhalt nicht passt, nehmen automatisch die ganze Breite – nichts mehr abgeschnitten.", "Startseite: Kartenbeschriftungen brechen um statt mit … zu enden."]],
   ["2.10", "14.12.2026", ["⚙︎ Einstellungen: oben neuer Reiter 📖 Anleitung – ein Tipp öffnet sie direkt.", "Sicherung ist jetzt eine Karte im Reiter 🧩 Extras, „Was ist neu?“ ebenfalls dort ganz unten.", "„Barrierefrei“ bricht im Reiter nicht mehr mitten im Wort um."]],
   ["2.09", "14.12.2026", ["PDF-Menü: Haken „Name, Ort und Datum eintragen“. Aus = PDF ohne Namen, Name, Ort und Datum sind leere Felder, die man in jedem PDF-Programm oder von Hand ausfüllen kann.", "Arbeitszeitnachweis: Inhalt wählbar (Kennzahlen, Zulagen, Überstunden und Überträge, Urlaub, Nacht und Wechseldienst, Termine). Die Zeittabelle ist immer dabei.", "Neues Feld ⚙︎ → Persönliche Angaben → Ort (für „Ort, Datum“ unter der Unterschrift)."]],
   ["2.08", "14.12.2026", ["Neu: 📖 Anleitung direkt in der App – ⚙︎ oben neben „Was ist neu?“, mit Suche.", "Datenschutz: private App ohne Betreiber, Nutzung in eigener Verantwortung."]],
