@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.03";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Einstellungen aufgeräumt";
+const APP_VERSION = "Version 2.04";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Vorschau";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1011,7 +1011,7 @@ async function pvSenden(v, knopf) {
   if (!(window.claude && window.claude.use) && navigator.share && navigator.canShare && navigator.canShare({files: F})) {
     try { await navigator.share({files: F, title, text}); }
     catch (e) { if (e && e.name === "AbortError") return false; toast("Teilen hat nicht geklappt."); return false; }
-  } else { for (const f of F) await deliver(f, f.name, title); }
+  } else { for (const f of F) await deliver(f, f.name, title, true); }
   if (fehlt.length) toast("Nicht dabei: " + fehlt.join(", "));
   else if (mail) toast("Adresse kopiert – in Mail bei „An“ einsetzen.");
   return true;
@@ -1739,7 +1739,40 @@ $("restoreIn").addEventListener("change", async () => {
 
 // ---------- Datei weitergeben (Teilen-Menü → Mail, sonst Download)
 let downloads = null;
-async function deliver(blob, filename, title) {
+// 2.04: PDF erst als Vorschau zeigen, oben „Teilen“ (statt sofort Teilen-Menü)
+async function deliver(blob, filename, title, direkt) {
+  if (!direkt && blob && blob.type === "application/pdf") return pdfVorschau(blob, filename, title);
+  return deliverDirekt(blob, filename, title);
+}
+let pdfJsLib = null, pvFokus = null;
+function ladePdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfJsLib) pdfJsLib = new Promise((ok, err) => { const sc = document.createElement("script"); sc.src = "pdf.min.js"; sc.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js"; } catch (e) {} ok(window.pdfjsLib); }; sc.onerror = () => { pdfJsLib = null; err(new Error("Vorschau-Modul nicht geladen")); }; document.head.appendChild(sc); });
+  return pdfJsLib;
+}
+async function pdfVorschau(blob, filename, title) {
+  const v = $("pdfV"), body = $("pdfVBody");
+  $("pdfVT").textContent = title || filename.replace(/\.pdf$/, "");
+  body.innerHTML = `<p style="text-align:center;margin:30px 0;color:#fff">Vorschau wird erstellt …</p>`;
+  $("pdfVShare").onclick = () => deliverDirekt(blob, filename, title);
+  if (!v.classList.contains("open")) { pvFokus = document.activeElement; v.classList.add("open"); document.documentElement.style.overflow = "hidden"; setTimeout(() => { try { $("pdfVT").focus(); } catch (e) {} }, 60); }
+  try {
+    const lib = await ladePdfJs(), doc = await lib.getDocument({data: new Uint8Array(await blob.arrayBuffer())}).promise;
+    body.innerHTML = `<p style="margin:0;color:#fff;font-size:12px;opacity:.9">Seite antippen = größer · oben „Teilen“ zum Senden</p>`; const breite = Math.min(body.clientWidth || 360, 900) - 16, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i), vp0 = page.getViewport({scale: 1}), sc = breite / vp0.width, vp = page.getViewport({scale: sc * dpr * 2});
+      const cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.floor(vp.width / dpr / 2) + "px"; cv.dataset.w = Math.floor(vp.width / dpr / 2); cv.title = "Antippen zum Vergrößern"; cv.onclick = () => { const g = cv.classList.toggle("gross"); cv.style.width = (g ? cv.dataset.w * 2 : cv.dataset.w) + "px"; cv.style.maxWidth = g ? "none" : ""; if (g) cv.scrollIntoView({block: "nearest", inline: "start"}); }; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Seite " + i + " von " + doc.numPages);
+      body.appendChild(cv); await page.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
+      if (!v.classList.contains("open")) return;
+    }
+  } catch (e) {
+    const url = URL.createObjectURL(blob); body.innerHTML = `<iframe title="PDF-Vorschau" src="${url}" style="width:100%;height:75vh;border:0;background:#fff;border-radius:8px"></iframe>`; setTimeout(() => URL.revokeObjectURL(url), 600000);
+  }
+}
+function pdfVZu() { const v = $("pdfV"); if (!v.classList.contains("open")) return; v.classList.remove("open"); document.documentElement.style.overflow = ""; $("pdfVBody").innerHTML = ""; if (pvFokus && pvFokus.focus) try { pvFokus.focus(); } catch (e) {} }
+$("pdfVClose").onclick = pdfVZu;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("pdfV").classList.contains("open")) { e.stopImmediatePropagation(); pdfVZu(); } }, true);
+async function deliverDirekt(blob, filename, title) {
   // In Claude (App oder Browser): Datei über Claude weitergeben – in der Claude-iPhone-App öffnet sich das Teilen-Menü (Mail).
   if (!downloads && window.claude && window.claude.use) { try { downloads = await window.claude.use("downloads"); } catch (e) {} }
   if (downloads) {
@@ -3515,6 +3548,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlSti
 
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.04", "14.12.2026", ["PDFs öffnen sich zuerst als Vorschau in der App. Oben „Teilen“ schickt sie dann per Mail, WhatsApp usw."]],
   ["2.03", "14.12.2026", ["Einstellungen aufgeräumt: alle vier Reiter in einer Zeile mit Symbol.", "Barrierefreiheit und Sicherung zeigen ihren Inhalt direkt, ohne extra Karte.", "„alle auf / alle zu“ nur noch, wo es mehrere Bereiche gibt."]],
   ["2.02", "14.12.2026", ["Vorlesen direkt in der App: ⚙︎ → Barrierefreiheit → Vorlesen. Antippen liest vor, der 🔊-Knopf liest die ganze Ansicht.", "Textgröße mit Namen: Wie iPhone, Normal, Groß, Sehr groß, Riesig.", "Dieses Fenster „Was ist neu?“ – jederzeit wieder unter ⚙︎ oben neben der Version."]],
   ["2.01", "14.12.2026", ["Neuer Reiter ⚙︎ → Barrierefreiheit: Textgröße, hoher Kontrast, fette Schrift, Bewegung reduzieren, Links unterstreichen, Ferien-Schrift.", "Anleitung zu VoiceOver und den iPhone-Bedienungshilfen."]],

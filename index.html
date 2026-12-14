@@ -316,6 +316,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 .btn.plstar{min-height:40px;padding:0 10px;font-size:26px;color:var(--acc)}
 .pln{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--input);padding:8px 10px;font-size:15px;resize:none;min-height:38px}
 @media(max-width:400px){.konto{grid-template-columns:1fr}.konto .big{font-size:36px}.res{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 .ch{font-size:14px}}
+.pdfv{position:fixed;inset:0;z-index:60;background:#5b6475;display:none;flex-direction:column}.pdfv.open{display:flex}.pvh{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;background:var(--navy);color:#fff}.pvh h2{flex:1;margin:0;font-size:15px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pvh .btn{flex:none}.pvb{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 8px calc(env(safe-area-inset-bottom) + 12px);display:flex;flex-direction:column;align-items:safe center;gap:8px}.pvb canvas{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);max-width:100%}#pdfVShare{background:#fff;color:#1F3864;font-weight:700}
 </style>
 </head>
 <body>
@@ -597,6 +598,10 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   <p class="note" style="margin:6px 0 0">Was du in deinen Kalender oder an andere weitergibst, verantwortest du selbst.</p>
   <p class="note" style="margin:6px 0 0">Die Vorschau aus „In Dateien sichern“ kann nichts hinzufügen, die bitte nicht nehmen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage.</p>
 </div></div>
+<section class="pdfv" id="pdfV" role="dialog" aria-modal="true" aria-labelledby="pdfVT">
+  <div class="pvh"><button class="btn small" id="pdfVClose" aria-label="Vorschau schließen">✕</button><h2 id="pdfVT" tabindex="-1">PDF</h2><button class="btn pri small" id="pdfVShare" aria-label="PDF teilen oder senden">⬆︎ Teilen</button></div>
+  <div class="pvb" id="pdfVBody"></div>
+</section>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
