@@ -237,7 +237,7 @@ body.x-ueber.x-mini .konto .urlx,body.x-ueber .konto #kChips{margin-top:0}
 .mc.da,.mz.da{background:var(--yel)}.mc.da i{color:var(--bad)}.lg.da{background:var(--yel)}.dak{color:var(--bad);font-weight:600}.zrow .neg,.dabox .neg{color:var(--bad)}.zrow .pos,.dabox .pos{color:var(--ok)}.zrow.dan{background:var(--hl);border-radius:6px}.dabox{border-left:4px solid var(--navy2);font-size:14px}
 .ib{border:1px solid var(--line);background:var(--card);color:var(--acc);border-radius:50%;width:22px;height:22px;padding:0;font:italic 700 13px/20px Georgia,serif;vertical-align:1px;margin-left:4px;cursor:pointer;flex:none}
 .inf{display:none!important}.io .inf{display:block!important}.ibx{font-size:14px;color:var(--mute)}
-.stab{grid-template-columns:1fr 1fr}.stab button{font-size:13px}
+.pltab.stab{grid-template-columns:repeat(4,minmax(0,1fr))}.stab button{font-size:12.5px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.15;overflow-wrap:anywhere}.stab button i{font-style:normal;font-size:18px}.verb{flex-wrap:wrap}.verb .vl{white-space:nowrap;margin-left:auto}.fold.flat .fb{padding:8px 12px 12px}
 .hinw.prow{display:flex;align-items:center;gap:8px;padding:12px 16px;font-weight:700;font-size:15px;width:100%;border:0;color:var(--ink);text-align:left;font-family:inherit}.hinw.prow .chev{margin-left:auto;color:var(--mute)}
 details.more>summary,details.wk>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700}details.more>summary::-webkit-details-marker,details.wk>summary::-webkit-details-marker{display:none}
 details.more>summary{font-size:15px;color:var(--mute)}details.more .chev,details.wk .chev{margin-left:auto;color:var(--mute);transition:transform .15s}details.more[open] .chev,details.wk[open] .chev{transform:rotate(90deg)}
@@ -317,6 +317,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 .btn.plstar{min-height:40px;padding:0 10px;font-size:26px;color:var(--acc)}
 .pln{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--input);padding:8px 10px;font-size:15px;resize:none;min-height:38px}
 @media(max-width:400px){.konto{grid-template-columns:1fr}.konto .big{font-size:36px}.res{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 .ch{font-size:14px}}
+.pdfv{position:fixed;inset:0;z-index:60;background:#5b6475;display:none;flex-direction:column}.pdfv.open{display:flex}.pvh{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;background:var(--navy);color:#fff}.pvh h2{flex:1;margin:0;font-size:15px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pvh .btn{flex:none}.pvb{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 8px calc(env(safe-area-inset-bottom) + 12px);display:flex;flex-direction:column;align-items:safe center;gap:8px}.pvb canvas{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);max-width:100%}#pdfVShare{background:#fff;color:#1F3864;font-weight:700}
 </style>
 </head>
 <body>
@@ -548,14 +549,14 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <div class="dlg" id="dsDlg"><div class="box">
   <p style="font-size:17px;margin:0 0 6px;font-weight:700">🔒 Datenschutz und Haftung</p>
   <div id="dsL" class="dsl">
-    <p><b>Kurz gesagt:</b> Deine Eingaben bleiben auf diesem Gerät. Es gibt kein Konto und keinen Server, nichts wird an die Dienststelle, an den Herausgeber oder an andere übertragen. Keine Werbung, kein Tracking. Was du selbst verschickst (PDF, Kalender, Sicherung), verschickst du in eigener Verantwortung.</p>
+    <p><b>Kurz gesagt:</b> Deine Eingaben bleiben auf diesem Gerät. Es gibt kein Konto und keinen Server, nichts wird an die Dienststelle oder an andere übertragen. Keine Werbung, kein Tracking. Was du selbst verschickst (PDF, Kalender, Sicherung), verschickst du in eigener Verantwortung. Die App ist privat, ohne Betreiber – du nutzt sie auf eigene Verantwortung.</p>
     <details class="dsd"><summary>Datenschutzerklärung</summary>
-      <p><b>1. Verantwortlicher.</b> Herausgeber dieser App ist der Betreiber des GitHub-Kontos „lohrumt-blip“ (github.com/lohrumt-blip). Die App ist ein privates, kostenloses Hilfsmittel und kein Angebot des Dienstherrn.</p>
-      <p><b>2. Keine Datenerhebung durch den Herausgeber.</b> Alles, was du einträgst (Dienstzeiten, Abwesenheiten, Zulagen, Gehalt, Steuerangaben, Termine, persönliche Angaben), wird ausschließlich im Speicher deines Browsers auf diesem Gerät abgelegt (localStorage, Offline-Speicher). Der Herausgeber kann diese Daten weder sehen noch abrufen. Dieses Speichern auf deinem Gerät ist unbedingt erforderlich, damit die App die von dir gewünschte Funktion erfüllen kann, und braucht deshalb keine gesonderte Einwilligung (§ 25 Abs. 2 Nr. 2 TDDDG). Es gibt keine Cookies zu Werbe- oder Analysezwecken, kein Tracking und keine Auswertung.</p>
+      <p><b>1. Private App – Nutzung in eigener Verantwortung.</b> Die App ist ein privates, kostenloses Hilfsmittel ohne Gewinnabsicht und kein Angebot des Dienstherrn. Es gibt keinen Betreiber, der deine Daten erhält, speichert oder auswertet – alles bleibt bei dir. Wer die App herunterlädt, öffnet und nutzt, tut das freiwillig und in eigener Verantwortung: für alles, was er einträgt, sichert, löscht, ausdruckt oder an andere weitergibt.</p>
+      <p><b>2. Keine Datenerhebung.</b> Alles, was du einträgst (Dienstzeiten, Abwesenheiten, Zulagen, Gehalt, Steuerangaben, Termine, persönliche Angaben), wird ausschließlich im Speicher deines Browsers auf diesem Gerät abgelegt (localStorage, Offline-Speicher). Niemand außer dir kann diese Daten sehen oder abrufen. Dieses Speichern auf deinem Gerät ist unbedingt erforderlich, damit die App die von dir gewünschte Funktion erfüllen kann, und braucht deshalb keine gesonderte Einwilligung (§ 25 Abs. 2 Nr. 2 TDDDG). Es gibt keine Cookies zu Werbe- oder Analysezwecken, kein Tracking und keine Auswertung.</p>
       <p><b>3. Bereitstellung der App (Hosting).</b> Die App wird über GitHub Pages ausgeliefert (GitHub B.V., Amsterdam, bzw. GitHub, Inc., USA, ein Unternehmen von Microsoft). Beim Aufruf verarbeitet GitHub technisch notwendige Verbindungsdaten wie deine IP-Adresse, Zeitpunkt und abgerufene Datei, unter anderem zur Sicherheit des Dienstes. Dabei kann eine Übermittlung in die USA erfolgen. GitHub ist nach dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO). Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer sicheren Bereitstellung). Einzelheiten stehen in der Datenschutzerklärung von GitHub.</p>
       <p><b>4. Optionale öffentliche Daten.</b> Nur wenn du Schulferien anzeigen lässt, Sport einschaltest oder unter ⚙︎ „Online-Daten“ auf „Aktualisieren“ tippst, ruft die App öffentliche Daten ab: Ferien und Feiertage bei openholidaysapi.org (gesendet werden nur Bundesland und Zeitraum), Fußball bei api.openligadb.de, Formel 1 bei api.jolpi.ca. Diese Anbieter sehen dabei deine IP-Adresse. Deine Eingaben werden nie mitgeschickt. Rechtsgrundlage ist deine Einwilligung durch das Einschalten (Art. 6 Abs. 1 lit. a DSGVO). Ausschalten beendet die Abrufe.</p>
       <p><b>5. Speicherdauer und Löschung.</b> Die Daten bleiben auf dem Gerät, bis du sie löschst: über ⚙︎ → „Sicherung“, durch Löschen der Website-Daten im Browser oder durch Entfernen der App vom Home-Bildschirm samt Website-Daten.</p>
-      <p><b>6. Deine Rechte.</b> Du hast nach der DSGVO das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21) sowie auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde (Art. 77). Da der Herausgeber keine Daten von dir hat, betreffen diese Rechte praktisch nur GitHub und die unter 4. genannten Anbieter. Deine eigenen Daten kannst du in der App jederzeit selbst ändern, sichern und löschen.</p>
+      <p><b>6. Deine Rechte.</b> Du hast nach der DSGVO das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21) sowie auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde (Art. 77). Da die App deine Daten an niemanden schickt, betreffen diese Rechte praktisch nur GitHub und die unter 4. genannten Anbieter. Deine eigenen Daten kannst du in der App jederzeit selbst ändern, sichern und löschen.</p>
       <p><b>7. Stand.</b> Dezember 2026. Ändert sich, was die App überträgt, wird dieser Text angepasst.</p>
     </details>
     <details class="dsd"><summary>Haftung und Weitergabe von Daten</summary>
@@ -598,11 +599,18 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   <p class="note" style="margin:6px 0 0">Was du in deinen Kalender oder an andere weitergibst, verantwortest du selbst.</p>
   <p class="note" style="margin:6px 0 0">Die Vorschau aus „In Dateien sichern“ kann nichts hinzufügen, die bitte nicht nehmen. Nochmal übernehmen ersetzt die Einträge der gleichen Tage.</p>
 </div></div>
+<section class="pdfv" id="pdfV" role="dialog" aria-modal="true" aria-labelledby="pdfVT">
+  <div class="pvh"><button class="btn small" id="pdfVClose" aria-label="Vorschau schließen">✕</button><h2 id="pdfVT" tabindex="-1">PDF</h2><button class="btn pri small" id="pdfVShare" aria-label="PDF teilen oder senden">⬆︎ Teilen</button></div>
+  <div class="pvb" id="pdfVBody"></div>
+</section>
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
 <button class="vlBtn" id="vlBtn" hidden aria-label="Ansicht vorlesen">🔊</button>
-<script src="calc.js?v=20261214j"></script>
-<script src="app.js?v=20261214j"></script>
+<script src="pdfcrypt.js?v=20261214j"></script>
+<script src="pdfzoom.js?v=20261214j"></script>
+<script src="anleitung.js?v=20261214k"></script>
+<script src="calc.js?v=20261214m"></script>
+<script src="app.js?v=20261214m"></script>
 </body>
 </html>

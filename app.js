@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.03";
+const APP_VERSION = "Version 2.09";
 const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Inhalt wählbar";
 
 // ---------- Zustand
@@ -1022,13 +1022,18 @@ async function pvSenden(v, knopf) {
   if (!pvAuswahl().length) { toast("Unter ⚙︎ → Extras → PDF-Versand mindestens ein PDF auf Ja stellen."); return false; }
   if (!window.jspdf) { if (knopf) knopf.disabled = true; try { await ladePdf(); } catch (e) { toast("PDF-Programm konnte nicht geladen werden."); return false; } finally { if (knopf) knopf.disabled = false; } toast("Bereit – bitte noch einmal tippen."); return false; }
   if (mail && navigator.clipboard) { try { navigator.clipboard.writeText(mail).catch(() => {}); } catch (e) {} }
-  const {F, fehlt} = pvDateien(v.y, v.m), mn = MONATE_ANZ[v.m - 1] + " " + v.y;
+  let {F, fehlt} = pvDateien(v.y, v.m); const mn = MONATE_ANZ[v.m - 1] + " " + v.y;
   if (!F.length) { toast("Keine PDFs erstellt" + (fehlt.length ? ": " + fehlt.join(", ") : ".")); return false; }
   const title = "Arbeitszeit " + mn, text = "PDFs für " + mn + (mail ? "\nAn: " + mail : "");
+  if (window.pdfSchutz) { // 2.05: erst fragen – mit Passwort verschlüsseln oder ohne?
+    const aus = await new Promise(ok => window.pdfSchutz.fragen(F.map(f => ({blob: f, name: f.name})), x => ok(x), {abbruch: () => ok(null)}));
+    if (!aus) return false;
+    F = aus.map(x => new File([x.blob], x.name, {type: "application/pdf"}));
+  }
   if (!(window.claude && window.claude.use) && navigator.share && navigator.canShare && navigator.canShare({files: F})) {
     try { await navigator.share({files: F, title, text}); }
     catch (e) { if (e && e.name === "AbortError") return false; toast("Teilen hat nicht geklappt."); return false; }
-  } else { for (const f of F) await deliver(f, f.name, title); }
+  } else { for (const f of F) await deliverDirekt(f, f.name, title, true); }
   if (fehlt.length) toast("Nicht dabei: " + fehlt.join(", "));
   else if (mail) toast("Adresse kopiert – in Mail bei „An“ einsetzen.");
   return true;
@@ -1428,7 +1433,7 @@ const FOLDS = [
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
 function fillSettings() {
-  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span><button class="lnk" data-wasneu>Was ist neu?</button> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></div>`;
+  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span class="vl"><button class="lnk" data-wasneu>Was ist neu?</button> · <button class="lnk" data-anl>Anleitung</button><span class="mz"> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></span></div>`;
   const A11Y_KURZ = {set_a11y_kontrast: "dunklere Schrift, kräftige Rahmen", set_a11y_fett: "alle Texte etwas dicker", set_a11y_bewegung: "keine Animationen beim Öffnen der Fenster",
     set_a11y_links: "Textlinks unterstrichen, nicht nur farbig", set_a11y_ferien: "kein blasses „Weihnachtsferien“ usw. im Monat", set_a11y_vorlesen: "liest Angetipptes und ⓘ-Erklärungen vor – auch ohne VoiceOver; 🔊 unten rechts liest die ganze Ansicht"};
   const zeile = ([n, l, info, opts]) => {
@@ -1450,19 +1455,21 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "pv", "ein", "hr"]], ["a11y", "Barrierefreiheit", ["a11y"]], ["daten", "Sicherung", ["sich"]]];
+  const TABS = [["kern", "Dienst", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"], "🕒", "Dienst: Arbeitszeit und Zulagen"], ["extra", "Extras", ["onl", "pv", "ein", "hr"], "🧩", "Extras"], ["a11y", "Barrierefrei", ["a11y"], "♿", "Barrierefrei: Barrierefreiheit"], ["daten", "Sicherung", ["sich"], "💾", "Sicherung"]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
-    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}">${l}</button>`).join("")}</div>`;
+    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l, , ic, lang]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}" aria-label="${lang}"><i aria-hidden="true">${ic}</i>${l}</button>`).join("")}</div>`;
     if (mE) h += tab[0] === "extra" ? mE[0] : mE[0].replace('<div class="set"', '<div hidden class="set"'); }
   const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
   TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
     keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@pv") b += pvHtml(); else if (k === "@a11y") b += a11yHtml(); else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
+    if (tabVon(id) === tab[0] && tab[2].length === 1) { h += `<section class="fold flat" data-fold="${id}" aria-label="${esc(t)}"><div class="fb">${b}</div></section>`; return; }
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}${tabVon(id) !== tab[0] ? " hidden" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
   $("setBody").innerHTML = h;
+  { const mehr = tab[2].length > 1; $("setBody").querySelectorAll(".verb .mz").forEach(x => x.hidden = !mehr); }
   $("setBody").querySelectorAll("details.fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }));
   $("verBox").onclick = planTap;
   $("foldAll").onclick = () => $("setBody").querySelectorAll("details.fold").forEach(d => d.open = true);
@@ -1754,7 +1761,42 @@ $("restoreIn").addEventListener("change", async () => {
 
 // ---------- Datei weitergeben (Teilen-Menü → Mail, sonst Download)
 let downloads = null;
-async function deliver(blob, filename, title) {
+// 2.04: PDF erst als Vorschau zeigen, oben „Teilen“ (statt sofort Teilen-Menü)
+async function deliver(blob, filename, title, direkt) {
+  if (!direkt && blob && blob.type === "application/pdf") return pdfVorschau(blob, filename, title);
+  return deliverDirekt(blob, filename, title);
+}
+let pdfJsLib = null, pvFokus = null;
+function ladePdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfJsLib) pdfJsLib = new Promise((ok, err) => { const sc = document.createElement("script"); sc.src = "pdf.min.js"; sc.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js"; } catch (e) {} ok(window.pdfjsLib); }; sc.onerror = () => { pdfJsLib = null; err(new Error("Vorschau-Modul nicht geladen")); }; document.head.appendChild(sc); });
+  return pdfJsLib;
+}
+async function pdfVorschau(blob, filename, title) {
+  const v = $("pdfV"), body = $("pdfVBody");
+  $("pdfVT").textContent = title || filename.replace(/\.pdf$/, "");
+  body.innerHTML = `<p style="text-align:center;margin:30px 0;color:#fff">Vorschau wird erstellt …</p>`;
+  $("pdfVShare").onclick = () => deliverDirekt(blob, filename, title);
+  if (!v.classList.contains("open")) { pvFokus = document.activeElement; v.classList.add("open"); document.documentElement.style.overflow = "hidden"; setTimeout(() => { try { $("pdfVT").focus(); } catch (e) {} }, 60); }
+  try {
+    const lib = await ladePdfJs(), doc = await lib.getDocument({data: new Uint8Array(await blob.arrayBuffer())}).promise;
+    body.innerHTML = `<p style="margin:0;color:#fff;font-size:12px;opacity:.9">Zoomen: zwei Finger spreizen, doppelt tippen oder − / + · oben „Teilen“ zum Senden</p>`; if (window.pdfZoom) window.pdfZoom.an(body); const breite = Math.min(body.clientWidth || 360, 900) - 16, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i), vp0 = page.getViewport({scale: 1}), sc = breite / vp0.width, vp = page.getViewport({scale: sc * dpr * 2});
+      const cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.floor(vp.width / dpr / 2) + "px"; cv.dataset.w = Math.floor(vp.width / dpr / 2); if (body._pvz && body._pvz.z > 1) { cv.style.width = Math.round(cv.dataset.w * body._pvz.z) + "px"; cv.style.maxWidth = "none"; } cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Seite " + i + " von " + doc.numPages);
+      body.appendChild(cv); await page.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
+      if (!v.classList.contains("open")) return;
+    }
+  } catch (e) {
+    const url = URL.createObjectURL(blob); body.innerHTML = `<iframe title="PDF-Vorschau" src="${url}" style="width:100%;height:75vh;border:0;background:#fff;border-radius:8px"></iframe>`; setTimeout(() => URL.revokeObjectURL(url), 600000);
+  }
+}
+function pdfVZu() { const v = $("pdfV"); if (!v.classList.contains("open")) return; v.classList.remove("open"); document.documentElement.style.overflow = ""; $("pdfVBody").innerHTML = ""; if (pvFokus && pvFokus.focus) try { pvFokus.focus(); } catch (e) {} }
+$("pdfVClose").onclick = pdfVZu;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("pdfV").classList.contains("open")) { e.stopImmediatePropagation(); pdfVZu(); } }, true);
+async function deliverDirekt(blob, filename, title, geprueft) {
+  // 2.05: vor dem Senden eines PDFs fragen: mit Passwort (AES-256) verschlüsseln oder ohne?
+  if (!geprueft && blob && blob.type === "application/pdf" && window.pdfSchutz) return window.pdfSchutz.fragen([{blob, name: filename}], aus => deliverDirekt(aus[0].blob, aus[0].name, title, true));
   // In Claude (App oder Browser): Datei über Claude weitergeben – in der Claude-iPhone-App öffnet sich das Teilen-Menü (Mail).
   if (!downloads && window.claude && window.claude.use) { try { downloads = await window.claude.use("downloads"); } catch (e) {} }
   if (downloads) {
@@ -2930,7 +2972,16 @@ function makeZulPdf(y, m) {
     t(l, x + 9, y0 + 13, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(v, x + 9, y0 + 30, {s: 14, b: true, c: hl ? WHITE : INK, w: tw - 18}); });
   y0 += 52;
   const block = (x, y, w, title, rows, vw = 62) => { t(title, x, y, {s: 9.5, b: true, c: NAVY}); doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(x, y + 4, x + w, y + 4);
-    rows.forEach(([l, v, b], i) => { const yy = y + 15 + i * 11; t(l, x, yy, {s: 7.5, b: !!b, w: w - vw - 4}); t(v, x + w, yy, {s: 7.5, b: true, a: "right", w: vw}); }); return y + 15 + rows.length * 11; };
+    // 2.07: lange Bezeichnungen/Werte umbrechen statt winzig schrumpfen – sauberes Schriftbild
+    let yy = y + 15;
+    rows.forEach(([l, v, b]) => {
+      doc.setFontSize(7.5); doc.setFont("helvetica", "bold"); const vs = A(v), vwid = vs ? doc.getTextWidth(vs) : 0, eigen = vwid > Math.max(vw, w * 0.45);
+      doc.setFont("helvetica", b ? "bold" : "normal"); const L = doc.splitTextToSize(A(l), eigen ? w : w - Math.max(vwid, 20) - 6);
+      doc.setTextColor(...INK); L.forEach((z, k) => doc.text(z, x, yy + k * 9));
+      doc.setFont("helvetica", "bold");
+      if (eigen) { const V = doc.splitTextToSize(vs, w - 10); V.forEach((z, k) => doc.text(z, x + w, yy + (L.length + k) * 9, {align: "right"})); yy += (L.length + V.length) * 9 + 2; }
+      else { if (vs) doc.text(vs, x + w, yy + (L.length - 1) * 9, {align: "right"}); yy += L.length * 9 + 2; }
+    }); return yy; };
   const bw = (IW - 3 * 16) / 4, bxx = i => M + i * (bw + 16);
   const e1 = block(M, y0, bw, "Zulage für Dienst zu wechselnden Zeiten", [
     ["Dienstpaare (" + nf(set.wzMin) + "-" + nf(set.wzMax) + " Std.)", D.paare + " von " + nf(D.paareSoll)], ["Nachtstunden 20-6 (mind. " + nf(D.nachtMin) + ")", de(D.nacht)],
@@ -3088,7 +3139,7 @@ function makeZuPdf(y) {
   if (H.ms.some(r => r.hand)) { t("* Stand von Hand eingetragen (Einstieg mitten im Jahr bzw. Angleichung an die Liste der Dienststelle).", M, y0 + 12, {s: 6.5, c: GREY}); y0 += 10; }
   // Unterschriften
   y0 += 20; if (y0 > 500) { doc.addPage(); y0 = 60; } const hw = (IW - 30) / 2;
-  [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l]) => {
+  [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l], k) => {
     t(l, xx, y0, {s: 9.5, b: true});
     doc.setLineWidth(0.6); doc.line(xx, y0 + 26, xx + hw, y0 + 26); t("Ort, Datum", xx, y0 + 34, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 34, {s: 6.5, c: GREY});
     const ich = xx === M;
@@ -3103,7 +3154,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214j"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214m"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3572,9 +3623,30 @@ $("vlBtn").onclick = () => { const b = $("vlBtn");
   b.classList.add("an"); vlSprich(vlAnsicht()); };
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlStimme = null; };
 
+// ---------- 2.08: Anleitung direkt in der App (anleitung.js). BEI JEDER ÄNDERUNG HIER MITPFLEGEN!
+const ANLEITUNG = [
+  {ic: "🚀", t: "Erster Start", k: "einmal einrichten", p: ["Tippe unten auf **⚙︎**, Reiter **🕒 Dienst**.", "Unter „Arbeitszeit und Stunden“ trägst du Regelzeit, Bundesland und Arbeitszeit in Prozent ein.", "Unter „Persönliche Angaben“ stehen Name und Amtsbezeichnung. Beides erscheint auf den PDFs.", "Wer Zulagen will, richtet „Zulagen“ und unter **🧩 Extras** „Einkommen: Gehalt und Steuer“ ein."]},
+  {ic: "🧭", t: "Bedienung", k: "Monat, 👁, ⚙︎ und die Knöpfe unten", p: ["Oben wechselst du mit **‹ ›** den Monat. Ein Tipp auf den Monatsnamen springt direkt zu einem Monat.", "**👁** oben passt die Ansicht an, also welche Karten und Spalten du siehst.", "Unten: **⚙︎** Einstellungen, **Konten** (Überträge), **Jahr** (Jahresübersicht), **Zulagen** und **PDF**."], tipp: "Ein orangefarbenes i neben einem Wert erklärt ihn kurz."},
+  {ic: "📝", t: "Dienst eintragen", k: "Tag antippen", p: ["Tippe in der Monatsliste auf einen Tag.", "Trage Dienstbeginn und -ende ein oder wähle eine **Dienstvorlage**. Ein Tipp trägt dann alles ein.", "Für einen geteilten Dienst gibt es **+ Zweiter Dienst**.", "Urlaub, DA, F-Tag oder Krank wählst du am selben Tag als Art aus."], tipp: "Häufige Dienste speicherst du unter ⚙︎ → Dienst → Dienstvorlagen."},
+  {ic: "📊", t: "Startseite", k: "Überstunden, Urlaub, Zulagen", p: ["Oben stehen **Heute** und dein nächster Dienst.", "Die große Karte zeigt die **Überstunden gesamt** mit Soll, Ist und Saldo des Monats.", "Darunter: Dienstpaare (Wechseldienst), Resturlaub, F-Tage und Zulagen. Ein Tipp öffnet jeweils die Details.", "**Hinweise & Termine** erinnert z. B. an Schießen, Sport und Einsatztraining."]},
+  {ic: "🏦", t: "Konten, Jahr und Zulagen", k: "Überträge und Übersichten", p: ["**Konten** zeigt Überträge aus dem Vormonat und Vorjahr: Überstunden, Nachtstunden und Zusatzurlaub.", "**Jahr** zeigt alle Monate, den Jahreskalender, Urlaub, Zusatzurlaub und F-Tage.", "**Zulagen** rechnet DuZ, die Zulage für wechselnde Zeiten und Tagegeld aus, brutto und netto."]},
+  {ic: "📄", t: "PDFs ansehen und teilen", k: "Vorschau, Zoom, Passwort", p: ["Unten **PDF**: Arbeitszeitnachweis, Zulagen, Monatsabrechnung, Jahresübersicht, Zusatzurlaub-Nachweis und Kalenderdateien.", "Jedes PDF öffnet sich zuerst als **Vorschau**. Zoomen geht mit zwei Fingern, per Doppeltipp oder unten − / +.", "Oben **⬆︎ Teilen** fragt: **🔒 mit Passwort verschlüsseln** (AES-256) oder ohne Passwort senden."], tipp: "Das Passwort nie im selben Chat oder in derselben Mail mitschicken, lieber anrufen oder per SMS."},
+  {ic: "✉️", t: "PDF-Versand mit Erinnerung", k: "⚙︎ → Extras", p: ["Unter **⚙︎ → 🧩 Extras → PDF-Versand** stellst du ein, welche PDFs du jeden Monat verschickst, an welchem Tag und an welche Adresse.", "Am Stichtag erscheint auf der Startseite „PDFs versenden“. „Jetzt versenden“ erstellt alle auf einmal, auf Wunsch mit einem Passwort für alle."]},
+  {ic: "📅", t: "Kalender", k: "Dienste ins iPhone", p: ["Unter **PDF** gibt es die **Kalenderdatei** für den Monat oder das ganze Jahr.", "Antippen und dann „Alle hinzufügen“ übernimmt Dienste, Urlaub, Krank, DA, F-Tage und Termine in den Kalender."]},
+  {ic: "📡", t: "Ferien, Feiertage, Sport", k: "⚙︎ → Extras → Online-Daten", p: ["Schulferien und Feiertage deines Bundeslands holt die App auf Wunsch aus dem Internet.", "Fußball und Formel 1 lassen sich einblenden, auf Wunsch nur dein Verein.", "Dabei werden **nie** deine Eingaben gesendet."]},
+  {ic: "♿", t: "Barrierefreiheit", k: "⚙︎ → Barrierefrei", p: ["Textgröße von „Wie iPhone“ bis „Riesig“, hoher Kontrast und weniger Bewegung.", "**Vorlesen**: Antippen liest vor, 🔊 liest die ganze Ansicht."]},
+  {ic: "💾", t: "Sicherung", k: "⚙︎ → Sicherung", p: ["**Sicherung speichern** erzeugt eine Datei mit allen Einträgen. Bewahre sie sicher auf.", "**Sicherung laden** stellt alles wieder her, z. B. auf einem neuen Handy."], tipp: "Ohne Sicherung sind die Einträge weg, wenn du die App oder die Website-Daten löschst."},
+  {ic: "🔒", t: "Datenschutz", k: "alles bleibt bei dir", p: ["Deine Eingaben bleiben auf diesem Gerät. Kein Konto, kein Server, kein Tracking.", "Die App ist privat und ohne Betreiber. Du nutzt sie **in eigener Verantwortung**, auch für alles, was du teilst."]}];
+document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
-  ["2.03", "14.12.2026", ["PDF-Menü: Haken „Name, Ort und Datum eintragen“. Aus = PDF ohne Namen, Name, Ort und Datum sind leere Felder, die man in jedem PDF-Programm oder von Hand ausfüllen kann.", "Arbeitszeitnachweis: Inhalt wählbar (Kennzahlen, Zulagen, Überstunden und Überträge, Urlaub, Nacht und Wechseldienst, Termine). Die Zeittabelle ist immer dabei.", "Neues Feld ⚙︎ → Persönliche Angaben → Ort (für „Ort, Datum“ unter der Unterschrift)."]],
+  ["2.09", "14.12.2026", ["PDF-Menü: Haken „Name, Ort und Datum eintragen“. Aus = PDF ohne Namen, Name, Ort und Datum sind leere Felder, die man in jedem PDF-Programm oder von Hand ausfüllen kann.", "Arbeitszeitnachweis: Inhalt wählbar (Kennzahlen, Zulagen, Überstunden und Überträge, Urlaub, Nacht und Wechseldienst, Termine). Die Zeittabelle ist immer dabei.", "Neues Feld ⚙︎ → Persönliche Angaben → Ort (für „Ort, Datum“ unter der Unterschrift)."]],
+  ["2.08", "14.12.2026", ["Neu: 📖 Anleitung direkt in der App – ⚙︎ oben neben „Was ist neu?“, mit Suche.", "Datenschutz: private App ohne Betreiber, Nutzung in eigener Verantwortung."]],
+  ["2.07", "14.12.2026", ["Zulagen-PDF: lange Bezeichnungen brechen jetzt sauber um statt winzig zu werden.", "Nachweis Zusatzurlaub: Datum, Name und Amtsbezeichnung stehen schon in deinem Unterschriftsfeld."]],
+  ["2.06", "14.12.2026", ["PDF-Vorschau zoomen: zwei Finger spreizen, doppelt tippen oder unten − / +."]],
+  ["2.05", "14.12.2026", ["Vor dem Teilen fragt die App: mit Passwort verschlüsseln (AES-256) oder ohne – wichtig bei persönlichen Daten.", "Das Passwort nie im selben Chat oder in derselben Mail mitschicken – lieber anrufen oder per SMS."]],
+  ["2.04", "14.12.2026", ["PDFs öffnen sich zuerst als Vorschau in der App. Oben „Teilen“ schickt sie dann per Mail, WhatsApp usw."]],
+  ["2.03", "14.12.2026", ["Einstellungen aufgeräumt: alle vier Reiter in einer Zeile mit Symbol.", "Barrierefreiheit und Sicherung zeigen ihren Inhalt direkt, ohne extra Karte.", "„alle auf / alle zu“ nur noch, wo es mehrere Bereiche gibt."]],
   ["2.02", "14.12.2026", ["Vorlesen direkt in der App: ⚙︎ → Barrierefreiheit → Vorlesen. Antippen liest vor, der 🔊-Knopf liest die ganze Ansicht.", "Textgröße mit Namen: Wie iPhone, Normal, Groß, Sehr groß, Riesig.", "Dieses Fenster „Was ist neu?“ – jederzeit wieder unter ⚙︎ oben neben der Version."]],
   ["2.01", "14.12.2026", ["Neuer Reiter ⚙︎ → Barrierefreiheit: Textgröße, hoher Kontrast, fette Schrift, Bewegung reduzieren, Links unterstreichen, Ferien-Schrift.", "Anleitung zu VoiceOver und den iPhone-Bedienungshilfen."]],
   ["2.00", "14.12.2026", ["Barrierefreiheit: Zoomen mit zwei Fingern, iPhone-Textgröße, VoiceOver liest Jahreskalender und Fensternamen, kräftigere Kontraste, größere Tippflächen."]],
