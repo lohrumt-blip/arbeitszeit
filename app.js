@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.97";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Sport-Tabellen";
+const APP_VERSION = "Version 1.98";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Heute-Rahmen repariert";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -731,7 +731,7 @@ function render() {
     const isToday = today.getFullYear() === cur.y && today.getMonth() + 1 === cur.m && today.getDate() === t;
     const fe = ferienTag(cur.y, cur.m, t), feT = fe ? (fe.erster ? "ab hier " + fe.name : fe.letzter ? fe.name + " bis hier" : fe.name) : "";
     const abK = art === "Urlaub" || art === "Sonderurlaub" ? " ab ab-u" : art === "DA" ? " ab ab-da" : art === "F" || art === "Freizeitausgleich" ? " ab ab-f" : "";
-    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${abK}${ptT.length ? " hpt" : ""}${isToday ? " today" : ""}${hatEintrag(d) ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
+    html += `<button class="day ${sty[t] === "wt" ? "" : sty[t]}${abK}${ptT.length ? " hpt" : ""}${isToday ? " today" : ""}${hatEintrag(d) || isToday ? "" : " leer"}" data-t="${t}"${fe ? ` aria-description="${esc(feT)}"` : ""}>${fe ? `<span class="fer${fe.erster || fe.letzter ? " fr" : ""}" aria-hidden="true">${esc(feT)}</span>` : ""}
       <div class="d"><b>${t}</b><span>${esc(out[p + "tag"])}</span></div>
       <div class="m"><div class="${cls}">${esc(main)}${ftN}</div>${tags.length ? `<div class="s">${tags.map(x => x.startsWith("<span") ? x : "<span>" + x + "</span>").join("")}</div>` : ""}${ptT.length ? `<div class="s pts">${ptT.join("")}</div>` : ""}${spT.length ? `<div class="s sps">${spT.join("")}</div>` : ""}</div>
       <div class="r">${out[p + "netto"] ? `<b>${out[p + "netto"]}</b>` : ""}${sal ? `<span class="${sal[0] === "+" ? "pos" : "neg"}">${sal.replace("-", "−")}</span>` : ""}</div>
@@ -3018,7 +3018,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214d"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214e"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3424,6 +3424,11 @@ $("spBody").addEventListener("click", e => { const t = e.target.closest("[data-s
   if (e.target.closest("[data-spgo]")) { toast("Wird aktualisiert …"); spAktualisieren(true); } });
 function spKnopf() { try { const b = $("spBtn"); if (b) b.hidden = !spTabs().length; } catch (e) {} }
 setTimeout(onlAuto, 1500);
+// 1.98: Rahmen um „heute“ wandert mit – auch wenn die App über Mitternacht offen bleibt oder aus dem Hintergrund zurückkommt
+let heuteKey = isoD(new Date());
+const heuteCheck = () => { const k = isoD(new Date()); if (k !== heuteKey) { heuteKey = k; memo.clear(); render(); } };
+setInterval(heuteCheck, 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heuteCheck(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(onlAuto, 800); });
 (async () => { try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch (e) {} })();
 if ("serviceWorker" in navigator && !window.claude) { try { navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => r.update()).catch(() => {}); } catch (e) {} }
