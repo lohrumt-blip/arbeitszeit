@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.06";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Zoom";
+const APP_VERSION = "Version 2.07";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Schriftbild";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -2918,7 +2918,16 @@ function makeZulPdf(y, m) {
     t(l, x + 9, y0 + 13, {s: 7.5, b: true, c: hl ? [215, 225, 245] : GREY}); t(v, x + 9, y0 + 30, {s: 14, b: true, c: hl ? WHITE : INK, w: tw - 18}); });
   y0 += 52;
   const block = (x, y, w, title, rows, vw = 62) => { t(title, x, y, {s: 9.5, b: true, c: NAVY}); doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(x, y + 4, x + w, y + 4);
-    rows.forEach(([l, v, b], i) => { const yy = y + 15 + i * 11; t(l, x, yy, {s: 7.5, b: !!b, w: w - vw - 4}); t(v, x + w, yy, {s: 7.5, b: true, a: "right", w: vw}); }); return y + 15 + rows.length * 11; };
+    // 2.07: lange Bezeichnungen/Werte umbrechen statt winzig schrumpfen – sauberes Schriftbild
+    let yy = y + 15;
+    rows.forEach(([l, v, b]) => {
+      doc.setFontSize(7.5); doc.setFont("helvetica", "bold"); const vs = A(v), vwid = vs ? doc.getTextWidth(vs) : 0, eigen = vwid > Math.max(vw, w * 0.45);
+      doc.setFont("helvetica", b ? "bold" : "normal"); const L = doc.splitTextToSize(A(l), eigen ? w : w - Math.max(vwid, 20) - 6);
+      doc.setTextColor(...INK); L.forEach((z, k) => doc.text(z, x, yy + k * 9));
+      doc.setFont("helvetica", "bold");
+      if (eigen) { const V = doc.splitTextToSize(vs, w - 10); V.forEach((z, k) => doc.text(z, x + w, yy + (L.length + k) * 9, {align: "right"})); yy += (L.length + V.length) * 9 + 2; }
+      else { if (vs) doc.text(vs, x + w, yy + (L.length - 1) * 9, {align: "right"}); yy += L.length * 9 + 2; }
+    }); return yy; };
   const bw = (IW - 3 * 16) / 4, bxx = i => M + i * (bw + 16);
   const e1 = block(M, y0, bw, "Zulage für Dienst zu wechselnden Zeiten", [
     ["Dienstpaare (" + nf(set.wzMin) + "-" + nf(set.wzMax) + " Std.)", D.paare + " von " + nf(D.paareSoll)], ["Nachtstunden 20-6 (mind. " + nf(D.nachtMin) + ")", de(D.nacht)],
@@ -3074,8 +3083,9 @@ function makeZuPdf(y) {
   if (H.ms.some(r => r.hand)) { t("* Stand von Hand eingetragen (Einstieg mitten im Jahr bzw. Angleichung an die Liste der Dienststelle).", M, y0 + 12, {s: 6.5, c: GREY}); y0 += 10; }
   // Unterschriften
   y0 += 20; if (y0 > 500) { doc.addPage(); y0 = 60; } const hw = (IW - 30) / 2;
-  [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l]) => {
+  [[M, "Ich versichere die Richtigkeit der Eintragungen:"], [M + hw + 30, "Sachlich richtig:"]].forEach(([xx, l], k) => {
     t(l, xx, y0, {s: 9.5, b: true});
+    if (!k) { const h = new Date(); t(pad2(h.getDate()) + "." + pad2(h.getMonth() + 1) + "." + h.getFullYear(), xx + 2, y0 + 22, {s: 9.5}); t([name, setting("amtsbez")].filter(Boolean).join(", "), xx + hw * 0.45, y0 + 22, {s: 9.5, w: hw * 0.55 - 4}); } // 2.07: eigene Angaben schon eingetragen
     doc.setLineWidth(0.6); doc.line(xx, y0 + 26, xx + hw, y0 + 26); t("Ort, Datum", xx, y0 + 34, {s: 6.5, c: GREY}); t("Name, Amtsbezeichnung", xx + hw * 0.45, y0 + 34, {s: 6.5, c: GREY});
     doc.line(xx, y0 + 60, xx + hw, y0 + 60); t("Unterschrift", xx, y0 + 68, {s: 6.5, c: GREY}); });
   const n = new Date();
@@ -3555,6 +3565,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlSti
 
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.07", "14.12.2026", ["Zulagen-PDF: lange Bezeichnungen brechen jetzt sauber um statt winzig zu werden.", "Nachweis Zusatzurlaub: Datum, Name und Amtsbezeichnung stehen schon in deinem Unterschriftsfeld."]],
   ["2.06", "14.12.2026", ["PDF-Vorschau zoomen: zwei Finger spreizen, doppelt tippen oder unten − / +."]],
   ["2.05", "14.12.2026", ["Vor dem Teilen fragt die App: mit Passwort verschlüsseln (AES-256) oder ohne – wichtig bei persönlichen Daten.", "Das Passwort nie im selben Chat oder in derselben Mail mitschicken – lieber anrufen oder per SMS."]],
   ["2.04", "14.12.2026", ["PDFs öffnen sich zuerst als Vorschau in der App. Oben „Teilen“ schickt sie dann per Mail, WhatsApp usw."]],
