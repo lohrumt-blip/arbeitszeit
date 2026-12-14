@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.07";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Schriftbild";
+const APP_VERSION = "Version 2.08";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Anleitung";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1416,7 +1416,7 @@ const FOLDS = [
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
 function fillSettings() {
-  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span class="vl"><button class="lnk" data-wasneu>Was ist neu?</button><span class="mz"> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></span></div>`;
+  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span class="vl"><button class="lnk" data-wasneu>Was ist neu?</button> · <button class="lnk" data-anl>Anleitung</button><span class="mz"> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></span></div>`;
   const A11Y_KURZ = {set_a11y_kontrast: "dunklere Schrift, kräftige Rahmen", set_a11y_fett: "alle Texte etwas dicker", set_a11y_bewegung: "keine Animationen beim Öffnen der Fenster",
     set_a11y_links: "Textlinks unterstrichen, nicht nur farbig", set_a11y_ferien: "kein blasses „Weihnachtsferien“ usw. im Monat", set_a11y_vorlesen: "liest Angetipptes und ⓘ-Erklärungen vor – auch ohne VoiceOver; 🔊 unten rechts liest die ganze Ansicht"};
   const zeile = ([n, l, info, opts]) => {
@@ -3563,8 +3563,24 @@ $("vlBtn").onclick = () => { const b = $("vlBtn");
   b.classList.add("an"); vlSprich(vlAnsicht()); };
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlStimme = null; };
 
+// ---------- 2.08: Anleitung direkt in der App (anleitung.js). BEI JEDER ÄNDERUNG HIER MITPFLEGEN!
+const ANLEITUNG = [
+  {ic: "🚀", t: "Erster Start", k: "einmal einrichten", p: ["Tippe unten auf **⚙︎**, Reiter **🕒 Dienst**.", "Unter „Arbeitszeit und Stunden“ trägst du Regelzeit, Bundesland und Arbeitszeit in Prozent ein.", "Unter „Persönliche Angaben“ stehen Name und Amtsbezeichnung. Beides erscheint auf den PDFs.", "Wer Zulagen will, richtet „Zulagen“ und unter **🧩 Extras** „Einkommen: Gehalt und Steuer“ ein."]},
+  {ic: "🧭", t: "Bedienung", k: "Monat, 👁, ⚙︎ und die Knöpfe unten", p: ["Oben wechselst du mit **‹ ›** den Monat. Ein Tipp auf den Monatsnamen springt direkt zu einem Monat.", "**👁** oben passt die Ansicht an, also welche Karten und Spalten du siehst.", "Unten: **⚙︎** Einstellungen, **Konten** (Überträge), **Jahr** (Jahresübersicht), **Zulagen** und **PDF**."], tipp: "Ein orangefarbenes i neben einem Wert erklärt ihn kurz."},
+  {ic: "📝", t: "Dienst eintragen", k: "Tag antippen", p: ["Tippe in der Monatsliste auf einen Tag.", "Trage Dienstbeginn und -ende ein oder wähle eine **Dienstvorlage**. Ein Tipp trägt dann alles ein.", "Für einen geteilten Dienst gibt es **+ Zweiter Dienst**.", "Urlaub, DA, F-Tag oder Krank wählst du am selben Tag als Art aus."], tipp: "Häufige Dienste speicherst du unter ⚙︎ → Dienst → Dienstvorlagen."},
+  {ic: "📊", t: "Startseite", k: "Überstunden, Urlaub, Zulagen", p: ["Oben stehen **Heute** und dein nächster Dienst.", "Die große Karte zeigt die **Überstunden gesamt** mit Soll, Ist und Saldo des Monats.", "Darunter: Dienstpaare (Wechseldienst), Resturlaub, F-Tage und Zulagen. Ein Tipp öffnet jeweils die Details.", "**Hinweise & Termine** erinnert z. B. an Schießen, Sport und Einsatztraining."]},
+  {ic: "🏦", t: "Konten, Jahr und Zulagen", k: "Überträge und Übersichten", p: ["**Konten** zeigt Überträge aus dem Vormonat und Vorjahr: Überstunden, Nachtstunden und Zusatzurlaub.", "**Jahr** zeigt alle Monate, den Jahreskalender, Urlaub, Zusatzurlaub und F-Tage.", "**Zulagen** rechnet DuZ, die Zulage für wechselnde Zeiten und Tagegeld aus, brutto und netto."]},
+  {ic: "📄", t: "PDFs ansehen und teilen", k: "Vorschau, Zoom, Passwort", p: ["Unten **PDF**: Arbeitszeitnachweis, Zulagen, Monatsabrechnung, Jahresübersicht, Zusatzurlaub-Nachweis und Kalenderdateien.", "Jedes PDF öffnet sich zuerst als **Vorschau**. Zoomen geht mit zwei Fingern, per Doppeltipp oder unten − / +.", "Oben **⬆︎ Teilen** fragt: **🔒 mit Passwort verschlüsseln** (AES-256) oder ohne Passwort senden."], tipp: "Das Passwort nie im selben Chat oder in derselben Mail mitschicken, lieber anrufen oder per SMS."},
+  {ic: "✉️", t: "PDF-Versand mit Erinnerung", k: "⚙︎ → Extras", p: ["Unter **⚙︎ → 🧩 Extras → PDF-Versand** stellst du ein, welche PDFs du jeden Monat verschickst, an welchem Tag und an welche Adresse.", "Am Stichtag erscheint auf der Startseite „PDFs versenden“. „Jetzt versenden“ erstellt alle auf einmal, auf Wunsch mit einem Passwort für alle."]},
+  {ic: "📅", t: "Kalender", k: "Dienste ins iPhone", p: ["Unter **PDF** gibt es die **Kalenderdatei** für den Monat oder das ganze Jahr.", "Antippen und dann „Alle hinzufügen“ übernimmt Dienste, Urlaub, Krank, DA, F-Tage und Termine in den Kalender."]},
+  {ic: "📡", t: "Ferien, Feiertage, Sport", k: "⚙︎ → Extras → Online-Daten", p: ["Schulferien und Feiertage deines Bundeslands holt die App auf Wunsch aus dem Internet.", "Fußball und Formel 1 lassen sich einblenden, auf Wunsch nur dein Verein.", "Dabei werden **nie** deine Eingaben gesendet."]},
+  {ic: "♿", t: "Barrierefreiheit", k: "⚙︎ → Barrierefrei", p: ["Textgröße von „Wie iPhone“ bis „Riesig“, hoher Kontrast und weniger Bewegung.", "**Vorlesen**: Antippen liest vor, 🔊 liest die ganze Ansicht."]},
+  {ic: "💾", t: "Sicherung", k: "⚙︎ → Sicherung", p: ["**Sicherung speichern** erzeugt eine Datei mit allen Einträgen. Bewahre sie sicher auf.", "**Sicherung laden** stellt alles wieder her, z. B. auf einem neuen Handy."], tipp: "Ohne Sicherung sind die Einträge weg, wenn du die App oder die Website-Daten löschst."},
+  {ic: "🔒", t: "Datenschutz", k: "alles bleibt bei dir", p: ["Deine Eingaben bleiben auf diesem Gerät. Kein Konto, kein Server, kein Tracking.", "Die App ist privat und ohne Betreiber. Du nutzt sie **in eigener Verantwortung**, auch für alles, was du teilst."]}];
+document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.08", "14.12.2026", ["Neu: 📖 Anleitung direkt in der App – ⚙︎ oben neben „Was ist neu?“, mit Suche.", "Datenschutz: private App ohne Betreiber, Nutzung in eigener Verantwortung."]],
   ["2.07", "14.12.2026", ["Zulagen-PDF: lange Bezeichnungen brechen jetzt sauber um statt winzig zu werden.", "Nachweis Zusatzurlaub: Datum, Name und Amtsbezeichnung stehen schon in deinem Unterschriftsfeld."]],
   ["2.06", "14.12.2026", ["PDF-Vorschau zoomen: zwei Finger spreizen, doppelt tippen oder unten − / +."]],
   ["2.05", "14.12.2026", ["Vor dem Teilen fragt die App: mit Passwort verschlüsseln (AES-256) oder ohne – wichtig bei persönlichen Daten.", "Das Passwort nie im selben Chat oder in derselben Mail mitschicken – lieber anrufen oder per SMS."]],
