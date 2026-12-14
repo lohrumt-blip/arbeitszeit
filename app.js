@@ -9,7 +9,7 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.94";
+const APP_VERSION = "Version 1.95";
 const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Jahreskalender";
 
 // ---------- Zustand
@@ -1532,8 +1532,8 @@ function jkHtml(y) {
   return `<div class="sec jk"><h3>Jahreskalender ${y}</h3><div class="jkw">${mon}</div>
     <p class="note" style="margin:6px 0 10px"><b class="jftx">Orange Zahl</b> = Feiertag · graue Zahl = Wochenende · Rahmen = heute · Monatsname antippen öffnet den Monat.</p>
     <h4 class="fsub">Was die Farben bedeuten · Tage ${y}</h4>${leg}
-    <div style="margin-top:8px">${zr("Diensttage gesamt (Außendienst, Büro, Dienst, Mobil)", String(J.dienst), 1)}${zr("Stunden Ist " + y, de(J.ist) + " Std.")}${zr("Stunden Soll " + y, de(J.soll) + " Std.")}${zr("Mehr-/Minderstunden " + y, deS(J.saldo) + " Std.", 1)}</div>
-    <p class="note">Stunden bei Außendienst, Büro, Dienst und Mobil = Ist-Stunden dieser Tage. DA = Stunden, die vom Überstundenkonto abgehen.</p></div>`;
+    <div style="margin-top:8px">${zr("Diensttage gesamt", String(J.dienst), 1)}${zr("Stunden Ist " + y, de(J.ist) + " Std.")}${zr("Stunden Soll " + y, de(J.soll) + " Std.")}${zr("Mehr-/Minderstunden " + y, deS(J.saldo) + " Std.", 1)}</div>
+    <p class="note">Diensttage = Außendienst + Büro + Dienst + Mobiles Arbeiten. Stunden bei diesen Arten = Ist-Stunden dieser Tage. DA = Stunden, die vom Überstundenkonto abgehen.</p></div>`;
 }
 // ---------- Jahr (wie Blatt „Jahresübersicht“)
 let jY = cur.y;
@@ -2978,7 +2978,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214a"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214b"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
