@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.02";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Vorlesen, Was ist neu";
+const APP_VERSION = "Version 2.03";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Einstellungen aufgeräumt";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1411,7 +1411,7 @@ const FOLDS = [
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
 function fillSettings() {
-  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span><button class="lnk" data-wasneu>Was ist neu?</button> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></div>`;
+  let h = `<div class="verb"><span id="verBox">${esc(APP_STAND.split(" · ").slice(0, 2).join(" · "))}</span><span class="vl"><button class="lnk" data-wasneu>Was ist neu?</button><span class="mz"> · <button class="lnk" id="foldAll">alle auf</button> · <button class="lnk" id="foldNone">alle zu</button></span></span></div>`;
   const A11Y_KURZ = {set_a11y_kontrast: "dunklere Schrift, kräftige Rahmen", set_a11y_fett: "alle Texte etwas dicker", set_a11y_bewegung: "keine Animationen beim Öffnen der Fenster",
     set_a11y_links: "Textlinks unterstrichen, nicht nur farbig", set_a11y_ferien: "kein blasses „Weihnachtsferien“ usw. im Monat", set_a11y_vorlesen: "liest Angetipptes und ⓘ-Erklärungen vor – auch ohne VoiceOver; 🔊 unten rechts liest die ganze Ansicht"};
   const zeile = ([n, l, info, opts]) => {
@@ -1433,19 +1433,21 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "pv", "ein", "hr"]], ["a11y", "Barrierefreiheit", ["a11y"]], ["daten", "Sicherung", ["sich"]]];
+  const TABS = [["kern", "Dienst", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"], "🕒", "Arbeitszeit und Zulagen"], ["extra", "Extras", ["onl", "pv", "ein", "hr"], "🧩", "Extras"], ["a11y", "Barrierefrei", ["a11y"], "♿", "Barrierefreiheit"], ["daten", "Sicherung", ["sich"], "💾", "Sicherung"]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
-    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}">${l}</button>`).join("")}</div>`;
+    h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l, , ic, lang]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}" aria-label="${lang}"><i aria-hidden="true">${ic}</i>${l}</button>`).join("")}</div>`;
     if (mE) h += tab[0] === "extra" ? mE[0] : mE[0].replace('<div class="set"', '<div hidden class="set"'); }
   const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
   TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
     keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@pv") b += pvHtml(); else if (k === "@a11y") b += a11yHtml(); else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
+    if (tabVon(id) === tab[0] && tab[2].length === 1) { h += `<section class="fold flat" data-fold="${id}" aria-label="${esc(t)}"><div class="fb">${b}</div></section>`; return; }
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}${tabVon(id) !== tab[0] ? " hidden" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
   $("setBody").innerHTML = h;
+  { const mehr = tab[2].length > 1; $("setBody").querySelectorAll(".verb .mz").forEach(x => x.hidden = !mehr); }
   $("setBody").querySelectorAll("details.fold").forEach(d => d.addEventListener("toggle", () => { if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }));
   $("verBox").onclick = planTap;
   $("foldAll").onclick = () => $("setBody").querySelectorAll("details.fold").forEach(d => d.open = true);
@@ -3513,6 +3515,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlSti
 
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.03", "14.12.2026", ["Einstellungen aufgeräumt: alle vier Reiter in einer Zeile mit Symbol.", "Barrierefreiheit und Sicherung zeigen ihren Inhalt direkt, ohne extra Karte.", "„alle auf / alle zu“ nur noch, wo es mehrere Bereiche gibt."]],
   ["2.02", "14.12.2026", ["Vorlesen direkt in der App: ⚙︎ → Barrierefreiheit → Vorlesen. Antippen liest vor, der 🔊-Knopf liest die ganze Ansicht.", "Textgröße mit Namen: Wie iPhone, Normal, Groß, Sehr groß, Riesig.", "Dieses Fenster „Was ist neu?“ – jederzeit wieder unter ⚙︎ oben neben der Version."]],
   ["2.01", "14.12.2026", ["Neuer Reiter ⚙︎ → Barrierefreiheit: Textgröße, hoher Kontrast, fette Schrift, Bewegung reduzieren, Links unterstreichen, Ferien-Schrift.", "Anleitung zu VoiceOver und den iPhone-Bedienungshilfen."]],
   ["2.00", "14.12.2026", ["Barrierefreiheit: Zoomen mit zwei Fingern, iPhone-Textgröße, VoiceOver liest Jahreskalender und Fensternamen, kräftigere Kontraste, größere Tippflächen."]],
