@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.93";
-const APP_STAND = APP_VERSION + " · Stand 13.12.2026 · PDF-Versand mit Erinnerung";
+const APP_VERSION = "Version 1.94";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Jahreskalender";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1484,6 +1484,57 @@ function hzWire() {
 }
 $("setBtn").onclick = () => { fillSettings(); openSheet("setS"); };
 
+// ---------- 1.94: Jahreskalender – jeder Tag farbig nach Art, Legende mit Erklärung, Summen (Jahr-Blatt + 2. Seite Jahres-PDF)
+const JK_KAT = [
+  ["ad", "Außendienst", "Art „AD“: Dienst draußen, zählt für Tagegeld (über 8 Std.).", [47, 111, 214]],
+  ["b", "Büro (DaA)", "Art „DaA“ (Dienst an der Amtsstelle): Dienst im Büro.", [18, 130, 122]],
+  ["d", "Dienst", "Tag mit Dienstzeiten ohne besondere Art.", [93, 106, 128]],
+  ["mo", "Mobiles Arbeiten", "Art „Mobiles Arbeiten“: Arbeit von zu Hause.", [76, 140, 43]],
+  ["u", "Urlaub", "Erholungsurlaub (inkl. Zusatzurlaub).", [232, 131, 58]],
+  ["su", "Sonderurlaub", "Sonderurlaub, z. B. Dienstjubiläum.", [214, 69, 122]],
+  ["k", "Krank", "Dienstunfähig krank.", [214, 69, 69]],
+  ["da", "DA", "Dienstausgleich: freier Tag, die Stunden gehen vom Überstundenkonto ab.", [201, 161, 0]],
+  ["f", "F-Tag / Freizeitausgleich", "F-Tag für einen Wochenend- oder Feiertagsdienst bzw. Freizeitausgleich.", [140, 91, 214]],
+  ["fr", "frei", "Als „frei“ eingetragen (z. B. dienstfreier Tag).", [150, 160, 175]]];
+function jkKat(d) {
+  const a = d.art || "", hasT = (d.b1 && d.e1) || (d.b2 && d.e2);
+  if (a === "Urlaub") return "u"; if (a === "Sonderurlaub") return "su"; if (a === "Krank") return "k"; if (a === "DA") return "da";
+  if (a === "F" || a === "Freizeitausgleich") return "f"; if (a === "frei") return "fr";
+  if (a === "AD") return "ad"; if (a === "B") return "b"; if (a === "Mobiles Arbeiten") return "mo";
+  if (hasT || (a === "Dienst" && (d.nman || d.iman))) return "d";
+  return "";
+}
+function jkDaten(y) {
+  const cnt = {}, std = {}; JK_KAT.forEach(([k]) => { cnt[k] = 0; std[k] = 0; });
+  let daStdSum = 0; const M = [];
+  for (let m = 1; m <= 12; m++) {
+    const md = monthData(y, m), R = calcMonth(y, m), n = new Date(y, m, 0).getDate(), set = R.S.set, T = [];
+    for (let t = 1; t <= n; t++) {
+      const d = md.days[t] || {}, k = jkKat(d), wd = new Date(y, m - 1, t).getDay(), ft = R.out["r" + t + "_feiertag"] || "";
+      if (k) { cnt[k]++; if (["ad", "b", "d", "mo"].includes(k) && R.det[t]) std[k] += R.det[t].ist || 0; }
+      if (k === "da") daStdSum += isNaN(set.abzugDA) ? set.regel : set.abzugDA;
+      T.push({t, k, wd, ft});
+    }
+    M.push({m, T, S: R.S});
+  }
+  const sum = f => M.reduce((a, x) => a + (x.S[f] || 0), 0);
+  return {M, cnt, std, daStd: daStdSum, ist: sum("ist"), soll: sum("soll"), saldo: sum("saldo"), dienst: cnt.ad + cnt.b + cnt.d + cnt.mo};
+}
+function jkHtml(y) {
+  const J = jkDaten(y), h0 = new Date(), WK = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  const mon = J.M.map(({m, T}) => {
+    const lead = (T[0].wd + 6) % 7;
+    return `<div class="jkm"><button class="jkh" data-jm="${m}">${MONATE_ANZ[m - 1]}</button><div class="jkg">${WK.map(w => `<i>${w[0]}</i>`).join("")}${"<span></span>".repeat(lead)}${T.map(x => {
+      const heute = h0.getFullYear() === y && h0.getMonth() + 1 === m && h0.getDate() === x.t;
+      return `<span class="${x.k ? "jk-" + x.k : ""}${x.ft ? " jft" : x.wd === 0 || x.wd === 6 ? " jwe" : ""}${heute ? " jhe" : ""}"${x.ft ? ` title="${esc(x.ft)}"` : ""}>${x.t}</span>`; }).join("")}</div></div>`; }).join("");
+  const leg = JK_KAT.map(([k, l, info]) => `<div class="jkl"><span class="jkc jk-${k}"></span><span class="jkt"><b>${esc(l)}</b><small>${esc(info)}</small></span><b class="jkn">${J.cnt[k]}${J.std[k] ? `<small>${de(J.std[k])} Std.</small>` : k === "da" && J.cnt.da ? `<small>−${de(J.daStd)} Std.</small>` : ""}</b></div>`).join("");
+  const zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
+  return `<div class="sec jk"><h3>Jahreskalender ${y}</h3><div class="jkw">${mon}</div>
+    <p class="note" style="margin:6px 0 10px"><b class="jftx">Orange Zahl</b> = Feiertag · graue Zahl = Wochenende · Rahmen = heute · Monatsname antippen öffnet den Monat.</p>
+    <h4 class="fsub">Was die Farben bedeuten · Tage ${y}</h4>${leg}
+    <div style="margin-top:8px">${zr("Diensttage gesamt (Außendienst, Büro, Dienst, Mobil)", String(J.dienst), 1)}${zr("Stunden Ist " + y, de(J.ist) + " Std.")}${zr("Stunden Soll " + y, de(J.soll) + " Std.")}${zr("Mehr-/Minderstunden " + y, deS(J.saldo) + " Std.", 1)}</div>
+    <p class="note">Stunden bei Außendienst, Büro, Dienst und Mobil = Ist-Stunden dieser Tage. DA = Stunden, die vom Überstundenkonto abgehen.</p></div>`;
+}
 // ---------- Jahr (wie Blatt „Jahresübersicht“)
 let jY = cur.y;
 const VJ = [["ue", "Überstunden aus dem Vorjahr (Std.)", "Minus mit − eingeben"], ["nvor", "Nachtstd.-Übertrag (Zulage)", "Spalte „Übertrag Nachtstd.“ im Dezember"],
@@ -1522,6 +1573,7 @@ function fillYear() {
     ["DuZ gesamt (€)", de(Y.duz)], ["Resturlaub (Tage)", nf(Y.rest) + (Y.restZu ? " (Z " + nf(Y.restZu) + ")" : ""), 1], ["Termine offen", String(Y.tmOffen)], ["Tagegeld gesamt (€)", de(Y.tg)],
     ["Zulage wechs. Zeiten (€)", de(Y.dwz)], ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["Zulagen brutto (€)", de(Y.gesamt), 1], ["Zulagen netto (€)", de(Y.st.netto), 1]];
   let h = `<div class="sums">${tiles.map(([l, v, hl, w]) => `<div class="${hl ? "hl" : ""}${w ? " warn" : ""}"><span class="lbl">${l}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+  h += jkHtml(y);
   h += `<div class="sec" style="margin-top:12px"><h3>Überträge aus dem Vorjahr (Stand 31.12.${y - 1})</h3>` +
     [["Überstunden", deS(yi.ue)], ["Resturlaub (Tage)", nf(yi.rest)], ["Zusatzurlaub (Tage)", nf(yi.zuvj)], ["Nachtstd.-Übertrag", de(yi.nvor)], ["F-Tage offen", nf(yi.fvj)]].map(([l, v]) => `<div class="zrow"><span>${l}</span><b>${v}</b></div>`).join("") +
     `<button class="btn" data-tokont="${y}" style="width:100%;margin-top:8px">Ändern unter „Konten“ ›</button></div>`;
@@ -2527,6 +2579,31 @@ function makeYearPdf(y) {
   const n = new Date();
   txt("Zusatzurlaub: Schätzung zur Kontrolle, verbindlich ist die Personalstelle. Ins nächste Jahr höchstens 40 Überstunden (§ 7 Abs. 4 AZV).", M, 18, 6, false, GREY);
   txt("Erstellt am " + pad2(n.getDate()) + "." + pad2(n.getMonth() + 1) + "." + n.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION, W - M, 18, 6, false, GREY, "right");
+  // 1.94: Seite 2 – Jahreskalender mit Farben, Legende und Summen
+  { doc.addPage("a4", "landscape"); const J = jkDaten(y), WK = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], KC = {}; JK_KAT.forEach(([k, , , c]) => KC[k] = c);
+    rect(M, H - 42, W - 2 * M, 28, DARK); txt("Jahreskalender " + y, M + 8, H - 33, 14, true, [255, 255, 255]);
+    if (setting("name")) txt("Name: " + setting("name"), W - M - 8, H - 26, 10, true, [255, 255, 255], "right", 300);
+    const calW = 560, mw = (calW - 3 * 10) / 4, cs = mw / 7, mh = 16 + 7 * cs, top = H - 56;
+    J.M.forEach(({m, T}, i) => { const cx = M + (i % 4) * (mw + 10), cy = top - Math.floor(i / 4) * (mh + 8);
+      txt(MONATE_ANZ[m - 1], cx, cy - 9, 8.5, true, DARK);
+      WK.forEach((w, j) => txt(w, cx + j * cs + cs / 2, cy - 18, 5.5, true, GREY, "center"));
+      const lead = (T[0].wd + 6) % 7;
+      T.forEach((x, n) => { const p = lead + n, c = p % 7, r = Math.floor(p / 7), bx = cx + c * cs, by = cy - 22 - (r + 1) * cs;
+        if (x.k) rect(bx + 0.6, by + 0.6, cs - 1.2, cs - 1.2, KC[x.k]);
+        const col = x.k ? [255, 255, 255] : x.ft ? [232, 131, 58] : (x.wd === 0 || x.wd === 6) ? [150, 150, 150] : [0, 0, 0];
+        txt(String(x.t), bx + cs / 2, by + cs / 2 - 2.3, 6.5, !!(x.k || x.ft), col, "center"); }); });
+    // Legende rechts
+    const lx = M + calW + 20, lw = W - M - lx; let ly = top - 10;
+    txt("Was die Farben bedeuten", lx, ly, 9, true, DARK); txt("Tage", lx + lw - 50, ly, 7, true, GREY, "right"); txt("Stunden", lx + lw, ly, 7, true, GREY, "right"); ly -= 14;
+    JK_KAT.forEach(([k, l, info, c]) => { rect(lx, ly - 2, 10, 10, c); txt(l, lx + 15, ly, 7.5, true, [0, 0, 0], "left", lw - 80);
+      txt(String(J.cnt[k]), lx + lw - 50, ly, 8, true, [0, 0, 0], "right");
+      const sv = J.std[k] ? f1(J.std[k]) : k === "da" && J.cnt.da ? "-" + f1(J.daStd) : ""; if (sv) txt(sv, lx + lw, ly, 8, false, [0, 0, 0], "right");
+      txt(info.replace(/„|“/g, '"'), lx + 15, ly - 8, 5.8, false, GREY, "left", lw - 15); ly -= 22; });
+    ly -= 4; doc.setDrawColor(191, 191, 191); doc.line(lx, Yp(ly + 8), lx + lw, Yp(ly + 8));
+    [["Diensttage gesamt", String(J.dienst)], ["Stunden Ist " + y, f1(J.ist)], ["Stunden Soll " + y, f1(J.soll)], ["Mehr-/Minderstunden " + y, fmtS(J.saldo)]].forEach(([l, v], i) => {
+      txt(l, lx, ly, 8, i === 3, [0, 0, 0]); txt(A(v), lx + lw, ly, 8, true, [0, 0, 0], "right"); ly -= 12; });
+    txt("Orange Zahl = Feiertag, graue Zahl = Wochenende. Stunden bei Dienst-Arten = Ist-Stunden dieser Tage; DA = Abzug vom Überstundenkonto.", M, 18, 6, false, GREY);
+    const n2 = new Date(); txt("Erstellt am " + pad2(n2.getDate()) + "." + pad2(n2.getMonth() + 1) + "." + n2.getFullYear() + " mit der Arbeitszeit-App " + APP_VERSION, W - M, 18, 6, false, GREY, "right"); }
   const fn = "Jahresübersicht " + y + (setting("name") ? " " + setting("name").replace(/[\\/:*?"<>|]/g, "") : "") + ".pdf";
   return {blob: doc.output("blob"), name: fn, doc};
 }
@@ -2901,7 +2978,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261213x"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214a"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
