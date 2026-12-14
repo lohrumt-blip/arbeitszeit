@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.05";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF mit Passwort";
+const APP_VERSION = "Version 2.06";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Zoom";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1438,7 +1438,7 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Dienst", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"], "🕒", "Arbeitszeit und Zulagen"], ["extra", "Extras", ["onl", "pv", "ein", "hr"], "🧩", "Extras"], ["a11y", "Barrierefrei", ["a11y"], "♿", "Barrierefreiheit"], ["daten", "Sicherung", ["sich"], "💾", "Sicherung"]];
+  const TABS = [["kern", "Dienst", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"], "🕒", "Dienst: Arbeitszeit und Zulagen"], ["extra", "Extras", ["onl", "pv", "ein", "hr"], "🧩", "Extras"], ["a11y", "Barrierefrei", ["a11y"], "♿", "Barrierefrei: Barrierefreiheit"], ["daten", "Sicherung", ["sich"], "💾", "Sicherung"]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
     h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l, , ic, lang]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}" aria-label="${lang}"><i aria-hidden="true">${ic}</i>${l}</button>`).join("")}</div>`;
@@ -1763,10 +1763,10 @@ async function pdfVorschau(blob, filename, title) {
   if (!v.classList.contains("open")) { pvFokus = document.activeElement; v.classList.add("open"); document.documentElement.style.overflow = "hidden"; setTimeout(() => { try { $("pdfVT").focus(); } catch (e) {} }, 60); }
   try {
     const lib = await ladePdfJs(), doc = await lib.getDocument({data: new Uint8Array(await blob.arrayBuffer())}).promise;
-    body.innerHTML = `<p style="margin:0;color:#fff;font-size:12px;opacity:.9">Seite antippen = größer · oben „Teilen“ zum Senden</p>`; const breite = Math.min(body.clientWidth || 360, 900) - 16, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    body.innerHTML = `<p style="margin:0;color:#fff;font-size:12px;opacity:.9">Zoomen: zwei Finger spreizen, doppelt tippen oder − / + · oben „Teilen“ zum Senden</p>`; if (window.pdfZoom) window.pdfZoom.an(body); const breite = Math.min(body.clientWidth || 360, 900) - 16, dpr = Math.min(window.devicePixelRatio || 1, 3);
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i), vp0 = page.getViewport({scale: 1}), sc = breite / vp0.width, vp = page.getViewport({scale: sc * dpr * 2});
-      const cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.floor(vp.width / dpr / 2) + "px"; cv.dataset.w = Math.floor(vp.width / dpr / 2); cv.title = "Antippen zum Vergrößern"; cv.onclick = () => { const g = cv.classList.toggle("gross"); cv.style.width = (g ? cv.dataset.w * 2 : cv.dataset.w) + "px"; cv.style.maxWidth = g ? "none" : ""; if (g) cv.scrollIntoView({block: "nearest", inline: "start"}); }; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Seite " + i + " von " + doc.numPages);
+      const cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.floor(vp.width / dpr / 2) + "px"; cv.dataset.w = Math.floor(vp.width / dpr / 2); if (body._pvz && body._pvz.z > 1) { cv.style.width = Math.round(cv.dataset.w * body._pvz.z) + "px"; cv.style.maxWidth = "none"; } cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Seite " + i + " von " + doc.numPages);
       body.appendChild(cv); await page.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
       if (!v.classList.contains("open")) return;
     }
@@ -3555,6 +3555,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlSti
 
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.06", "14.12.2026", ["PDF-Vorschau zoomen: zwei Finger spreizen, doppelt tippen oder unten − / +."]],
   ["2.05", "14.12.2026", ["Vor dem Teilen fragt die App: mit Passwort verschlüsseln (AES-256) oder ohne – wichtig bei persönlichen Daten.", "Das Passwort nie im selben Chat oder in derselben Mail mitschicken – lieber anrufen oder per SMS."]],
   ["2.04", "14.12.2026", ["PDFs öffnen sich zuerst als Vorschau in der App. Oben „Teilen“ schickt sie dann per Mail, WhatsApp usw."]],
   ["2.03", "14.12.2026", ["Einstellungen aufgeräumt: alle vier Reiter in einer Zeile mit Symbol.", "Barrierefreiheit und Sicherung zeigen ihren Inhalt direkt, ohne extra Karte.", "„alle auf / alle zu“ nur noch, wo es mehrere Bereiche gibt."]],
