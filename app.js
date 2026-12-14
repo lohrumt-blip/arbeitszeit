@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.96";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Ansichten einklappbar";
+const APP_VERSION = "Version 1.97";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Sport-Tabellen";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -689,7 +689,7 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
-  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis(); pvHinweis();
+  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis(); pvHinweis(); if (typeof spKnopf === "function") spKnopf();
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
@@ -3018,7 +3018,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214c"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214d"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3335,6 +3335,94 @@ document.addEventListener("keydown", e => {
 
 render();
 connectDb();
+
+// ---------- 1.97: Sport-Reiter (nur sichtbar, wenn unter ⚙︎ → Extras → Online-Daten Sport angeschaltet ist): Tabellen + Ergebnisse
+const SPT_KEY = "arbeitszeit.sporttab.v1";
+let SPT = (() => { try { return JSON.parse(localStorage.getItem(SPT_KEY) || "{}"); } catch (e) { return {}; } })(), spTab = null, spLaeuft = false;
+const sptSave = () => { try { localStorage.setItem(SPT_KEY, JSON.stringify(SPT)); } catch (e) {} };
+const spSaison = (d => d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1)(new Date());
+function spTurnier() { const h = new Date(); return TURNIERE.find(([, a, b]) => h >= new Date(new Date(a) - 14 * 864e5) && h <= new Date(+new Date(b) + 14 * 864e5)); }
+function spTabs() {
+  const T = [];
+  SP_LIGEN.forEach(([k, name, kurz]) => { if (spAn(k)) T.push([k, kurz === "Pokal" ? "DFB-Pokal" : kurz === "1. BL" ? "Bundesliga" : kurz === "2. BL" ? "2. Liga" : kurz, name]); });
+  if (spAn("tur")) { const t = spTurnier(); if (t) T.push(["tur", t[0], t[0]]); }
+  if (setting("set_sp_f1") !== "Nein") T.push(["f1", "Formel 1", "Formel 1"]);
+  return T;
+}
+function spMatches(k) {  // Spiele der laufenden Saison aus dem Sport-Abruf (ONL.sp)
+  const sp = ONL.sp || {}; let key = k === "tur" ? "tur/" + (spTurnier() || [""])[0] : k + "/" + spSaison;
+  if (!sp[key] && k !== "tur") key = Object.keys(sp).filter(x => x.split("/")[0] === k).sort().pop();
+  return sp[key] ? {sc: sp[key].sc, list: sp[key].list || []} : {sc: null, list: []};
+}
+function spTabelleAusSpielen(list, nurLiga) {
+  const T = {};
+  list.forEach(([, , t1, t2, res, gr]) => { if (!res || (nurLiga && !/spieltag|liga/i.test(gr || ""))) return; const [a, b] = res.split(":").map(Number); if (isNaN(a) || isNaN(b)) return;
+    [[t1, a, b], [t2, b, a]].forEach(([n, g, o]) => { const r = T[n] = T[n] || {n, sp: 0, s: 0, u: 0, nl: 0, g: 0, o: 0}; r.sp++; r.g += g; r.o += o; if (g > o) r.s++; else if (g === o) r.u++; else r.nl++; }); });
+  return Object.values(T).map(r => ({...r, pk: r.s * 3 + r.u, d: r.g - r.o})).sort((x, y) => y.pk - x.pk || y.d - x.d || y.g - x.g || x.n.localeCompare(y.n));
+}
+async function spLaden(k, zwingen) {
+  const alt = SPT[k]; if (!zwingen && alt && Date.now() - alt.ts < 10 * 6e4) return;
+  const out = {ts: Date.now()};
+  if (k === "f1") {
+    try { const j = await holJson("https://api.jolpi.ca/ergast/f1/current/driverStandings.json");
+      const L = ((((j || {}).MRData || {}).StandingsTable || {}).StandingsLists || [])[0] || {};
+      out.saison = L.season; out.runde = L.round;
+      out.fahrer = (L.DriverStandings || []).map(x => [x.position || x.positionText, ((x.Driver || {}).givenName || "") + " " + ((x.Driver || {}).familyName || ""), ((x.Constructors || [])[0] || {}).name || "", x.wins, x.points]); } catch (e) { out.err = true; }
+    try { const j = await holJson("https://api.jolpi.ca/ergast/f1/current/constructorStandings.json");
+      const L = ((((j || {}).MRData || {}).StandingsTable || {}).StandingsLists || [])[0] || {};
+      out.teams = (L.ConstructorStandings || []).map(x => [x.position || x.positionText, (x.Constructor || {}).name || "", x.wins, x.points]); } catch (e) { out.err = true; }
+  } else if (k !== "dfb") {
+    const M = spMatches(k), sc = M.sc || (SP_LIGEN.find(x => x[0] === k) || [, , , [k]])[3][0].replace("{Y}", spSaison);
+    const jahr = k === "tur" ? +(spTurnier() || ["", "2026"])[1].slice(0, 4) : spSaison;
+    try { const j = await holJson(`https://api.openligadb.de/getbltable/${sc}/${jahr}`);
+      if (Array.isArray(j) && j.length) out.tab = j.map((x, i) => ({n: x.teamName || "?", kurz: x.shortName || "", sp: x.matches, s: x.won, u: x.draw, nl: x.lost, g: x.goals, o: x.opponentGoals, d: x.goalDiff, pk: x.points, pl: i + 1})); } catch (e) { out.err = true; }
+    if (!out.tab) { const t = spTabelleAusSpielen(M.list, k === "ucl" || k === "uel"); if (t.length) { out.tab = t.map((r, i) => ({...r, pl: i + 1})); out.selbst = true; } }
+  }
+  if (out.err && alt && !out.tab && !out.fahrer) return;  // alte Daten behalten, wenn nichts kam
+  SPT[k] = out; sptSave();
+}
+function spErgebnisse(k) {
+  const L = spMatches(k).list.slice().sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1])); if (!L.length) return "";
+  const fertig = L.filter(x => x[4]), offen = L.filter(x => !x[4] && x[0] >= isoD(new Date()));
+  const team = setting("set_spteam").toLowerCase().trim(), me = x => team && (x[2] + " " + x[3]).toLowerCase().includes(team);
+  const blk = (titel, arr) => arr.length ? `<h4 class="fsub" style="margin-top:12px">${esc(titel)}</h4>` + arr.map(x => `<div class="spm"${me(x) ? ' style="font-weight:700"' : ""}><small>${esc(x[0].slice(8, 10) + "." + x[0].slice(5, 7) + ".")}</small><span>${esc(kurzN(x[2], x[6]) + " – " + kurzN(x[3], x[7]))}</span><b>${esc(x[4] || x[1] || "")}</b></div>`).join("") : "";
+  const gL = fertig.length ? fertig[fertig.length - 1][5] : "", gN = offen.length ? offen[0][5] : "";
+  const letzt = gL ? fertig.filter(x => x[5] === gL) : [], next = gN ? offen.filter(x => x[5] === gN) : [];
+  return blk("Letzte Ergebnisse" + (gL ? " · " + gL : ""), letzt.slice(-18)) + blk("Nächste Spiele" + (gN ? " · " + gN : ""), next.slice(0, 18));
+}
+function spTabelleHtml(D, k) {
+  if (!D || !D.tab || !D.tab.length) return `<p class="note">${k === "dfb" ? "Der DFB-Pokal hat keine Tabelle (K.-o.-Runden)." : "Noch keine Tabelle – bitte „Aktualisieren“ tippen. Ohne Internet bleibt der letzte Stand."}</p>`;
+  const team = setting("set_spteam").toLowerCase().trim(), n = D.tab.length;
+  const cls = r => (team && r.n.toLowerCase().includes(team) ? "me " : "") + (n < 16 ? "" : k === "bl1" ? (r.pl <= 4 ? "cl" : r.pl >= n - 1 ? "ab" : "") : k === "bl2" ? (r.pl <= 2 ? "cl" : r.pl >= n - 1 ? "ab" : "") : "");
+  return `<table class="stb"><thead><tr><th class="p">#</th><th class="n">Verein</th><th class="k">Sp</th><th class="t">Tore</th><th class="k">±</th><th class="pk">Pkt</th></tr></thead><tbody>${D.tab.map(r => `<tr class="${cls(r)}"><td class="p">${r.pl}</td><td class="n">${esc(kurzN(r.n, r.kurz))}</td><td>${r.sp}</td><td>${r.g}:${r.o}</td><td>${r.d > 0 ? "+" : ""}${r.d}</td><td class="pk">${r.pk}</td></tr>`).join("")}</tbody></table>`
+    + (D.selbst ? `<p class="note">Tabelle aus den Ergebnissen errechnet (die freie Quelle liefert hier keine fertige Tabelle).</p>` : "")
+    + (n < 16 ? "" : k === "bl1" ? `<p class="note">Blau = Plätze 1–4 (Champions League), rot = Plätze ${n - 1}–${n} (Abstieg).</p>` : k === "bl2" ? `<p class="note">Blau = Plätze 1–2 (Aufstieg), rot = Plätze ${n - 1}–${n} (Abstieg).</p>` : "");
+}
+function fillSport() {
+  const T = spTabs(); if (!T.length) { $("spBody").innerHTML = `<p class="note">Kein Sport angeschaltet. Unter ⚙︎ → Extras → Online-Daten auswählen.</p>`; return; }
+  if (!T.find(x => x[0] === spTab)) spTab = T[0][0];
+  const k = spTab, D = SPT[k], tn = (T.find(x => x[0] === k) || [])[2] || "";
+  let h = `<div class="sptab" role="tablist">${T.map(([key, l]) => `<button role="tab" data-spt="${key}" class="${key === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+  h += `<div class="sec"><h3 style="display:flex;justify-content:space-between;gap:8px"><span>${esc(tn)}${k !== "f1" ? " " + spSaison + "/" + String(spSaison + 1).slice(2) : D && D.saison ? " " + D.saison : ""}</span><button class="btn ghost small" data-spgo>🔄</button></h3>`;
+  if (k === "f1") {
+    if (!D || (!D.fahrer && !D.teams)) h += `<p class="note">Noch kein WM-Stand – bitte 🔄 tippen.</p>`;
+    else {
+      if (D.fahrer && D.fahrer.length) h += `<h4 class="fsub">Fahrer-WM${D.runde ? " · nach Rennen " + esc(D.runde) : ""}</h4><table class="stb"><thead><tr><th class="p">#</th><th class="n">Fahrer</th><th class="n" style="width:30%">Team</th><th class="k">Siege</th><th class="pk" style="width:42px">Pkt</th></tr></thead><tbody>${D.fahrer.map(r => `<tr><td class="p">${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td class="n" style="color:var(--mute)">${esc(r[2])}</td><td>${esc(r[3])}</td><td class="pk">${esc(r[4])}</td></tr>`).join("")}</tbody></table>`;
+      if (D.teams && D.teams.length) h += `<h4 class="fsub" style="margin-top:12px">Konstrukteurs-WM</h4><table class="stb"><thead><tr><th class="p">#</th><th class="n">Team</th><th class="k">Siege</th><th class="pk" style="width:42px">Pkt</th></tr></thead><tbody>${D.teams.map(r => `<tr><td class="p">${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td>${esc(r[2])}</td><td class="pk">${esc(r[3])}</td></tr>`).join("")}</tbody></table>`;
+    }
+  } else h += spTabelleHtml(D, k) + spErgebnisse(k);
+  h += `<p class="note" style="margin-top:10px">Stand: ${D && D.ts ? new Date(D.ts).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "noch nie"} · Quelle: ${k === "f1" ? "Jolpica-F1 (frei)" : "OpenLigaDB (frei)"}, ohne Gewähr. Was hier erscheint, stellst du unter ⚙︎ → Extras → Online-Daten ein.</p></div>`;
+  $("spBody").innerHTML = h;
+}
+async function spAktualisieren(zwingen) {
+  if (spLaeuft || !navigator.onLine) return; spLaeuft = true; const k = spTab;
+  try { await spLaden(k, zwingen); } catch (e) {} finally { spLaeuft = false; }
+  if ($("spS").classList.contains("open")) fillSport();
+}
+$("spBtn").onclick = () => { fillSport(); openSheet("spS"); $("spBody").scrollTop = 0; spAktualisieren(false); };
+$("spBody").addEventListener("click", e => { const t = e.target.closest("[data-spt]"); if (t) { spTab = t.dataset.spt; fillSport(); spAktualisieren(false); return; }
+  if (e.target.closest("[data-spgo]")) { toast("Wird aktualisiert …"); spAktualisieren(true); } });
+function spKnopf() { try { const b = $("spBtn"); if (b) b.hidden = !spTabs().length; } catch (e) {} }
 setTimeout(onlAuto, 1500);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(onlAuto, 800); });
 (async () => { try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch (e) {} })();

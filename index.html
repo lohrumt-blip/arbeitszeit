@@ -146,6 +146,10 @@ input[type=time],input[type=date]{min-width:0;max-width:100%;box-sizing:border-b
 .jkg span[class*="jk-"]{color:#fff!important;font-weight:700}
 .jkl{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.jkc{flex:none;width:18px;height:18px;border-radius:5px}.jkt{flex:1 1 auto;min-width:0}.jkt b{display:block;font-size:14px}.jkt small{display:block;font-size:12px;color:var(--mute)}.jkn{flex:none;text-align:right;font-size:17px;white-space:nowrap}.jkn small{display:block;font-size:11px;color:var(--mute);font-weight:600}
 details.klp>summary{list-style:none;cursor:pointer}details.klp>summary::-webkit-details-marker{display:none}.klh{display:flex;align-items:center;gap:8px;min-width:0}.klh h3{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.klh .ib{flex:none}.klh h3 i{flex:none}.klh .klv{margin-left:auto;flex:none;white-space:nowrap;font-size:16px}.klh .chev{flex:none;color:var(--mute);transition:transform .15s;font-size:18px}.klh .klv+.chev{margin-left:4px}.klh h3+.chev,.klh .ib+.chev{margin-left:auto}details.klp[open] .klh .chev{transform:rotate(90deg)}details.klp[open]>summary{margin-bottom:8px}details.kk.klp>summary .sub{display:none}
+.bar #spBtn{flex:0 0 50px;padding:0}.bar #spBtn[hidden]{display:none}
+.sptab{display:flex;gap:4px;overflow-x:auto;background:var(--chip);border-radius:12px;padding:3px;margin-bottom:10px;scrollbar-width:none}.sptab::-webkit-scrollbar{display:none}.sptab button{flex:none;border:0;background:transparent;color:var(--ink);border-radius:9px;padding:8px 10px;font-weight:700;font-size:14px;white-space:nowrap}.sptab button.on{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.stb{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums;table-layout:fixed}.stb th{font-size:11px;color:var(--mute);font-weight:700;text-align:right;padding:4px 3px;border-bottom:1px solid var(--line)}.stb td{padding:6px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.stb .n{text-align:left;overflow:hidden;text-overflow:ellipsis}.stb th.n{text-align:left}.stb .p{width:26px;text-align:right;color:var(--mute)}.stb .k{width:30px}.stb .t{width:46px}.stb .pk{width:34px;font-weight:800}.stb tr.me td{background:var(--accbg);font-weight:700}.stb tr.cl td:first-child{box-shadow:inset 3px 0 0 #2F6FD6}.stb tr.ab td:first-child{box-shadow:inset 3px 0 0 #D64545}
+.spm{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}.spm span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.spm small{flex:none;color:var(--mute);font-size:12px;white-space:nowrap}.spm b{flex:none;white-space:nowrap;min-width:34px;text-align:right}
 .note{font-size:13px;color:var(--mute);margin-top:6px}
 .note.warn{color:var(--acc);font-weight:600}
 .fld{display:block;margin-bottom:10px}
@@ -340,6 +344,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 
 <nav class="bar"><div class="row">
   <button class="btn" id="setBtn" aria-label="Einstellungen">⚙︎</button>
+  <button class="btn" id="spBtn" hidden aria-label="Sport-Tabellen">⚽</button>
 
   <button class="btn" id="kontBtn">Konten</button>
   <button class="btn" id="yearBtn">Jahr</button>
@@ -487,6 +492,13 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
   </div>
 </section>
 
+<section class="sheet" id="spS" aria-modal="true" role="dialog">
+  <div class="bd" data-close></div>
+  <div class="pn">
+    <div class="sh"><h2 id="spTitle" style="flex:1">⚽ Sport</h2><button class="btn pri small" data-close>Fertig</button></div>
+    <div class="sb" id="spBody"></div>
+  </div>
+</section>
 <section class="sheet" id="planS" aria-modal="true" role="dialog">
   <div class="bd" data-close></div>
   <div class="pn">
@@ -573,7 +585,7 @@ details.wk:not([open]) .wkr{display:none}details.wk[open]>summary{margin-bottom:
 <div class="toast" id="toast"></div>
 <input type="file" id="restoreIn" accept=".json,application/json" hidden>
 
-<script src="calc.js?v=20261214c"></script>
-<script src="app.js?v=20261214c"></script>
+<script src="calc.js?v=20261214d"></script>
+<script src="app.js?v=20261214d"></script>
 </body>
 </html>
