@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.95";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Jahreskalender";
+const APP_VERSION = "Version 1.96";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Ansichten einklappbar";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1316,13 +1316,13 @@ function fillKont() {
     fr("offen aus " + (m === 1 ? "Vorjahr " + (y - 1) : MONATE_ANZ[m - 2]), nf(fVor)) + fr("+ Dienste an " + esc(setting("set_fwe")) + " " + MONATE_ANZ[m - 1], String(F.we)) + fr("− F-Tage genommen", String(F.f)) +
     fr("= offen", nf(fEnde), "end") + `<p class="note">${esc(fText(fEnde))}</p>` +
     det("Stand ändern", `<h4>Jahresanfang ${y}</h4>` + yIn("fvj")) + `</div>`;
-  $("kBody").innerHTML = h;
+  $("kBody").innerHTML = h; klappen($("kBody"), "k");
 }
-function openKont(y, m, ziel) { kY = y; kM = m; fillKont(); openSheet("kontS"); $("kBody").scrollTop = 0; if (ziel) setTimeout(() => { const e = $("k-" + ziel); if (e) e.scrollIntoView({block: "start"}); }, 60); }
+function openKont(y, m, ziel) { kY = y; kM = m; fillKont(); openSheet("kontS"); $("kBody").scrollTop = 0; if (ziel) setTimeout(() => { const e = $("k-" + ziel); if (e) { if (e.tagName === "DETAILS") e.open = true; e.scrollIntoView({block: "start"}); } }, 60); }
 $("kontBtn").onclick = () => openKont(cur.y, cur.m);
 $("kPrev").onclick = () => { if (--kM < 1) { kM = 12; kY--; } fillKont(); };
 $("kNext").onclick = () => { if (++kM > 12) { kM = 1; kY++; } fillKont(); };
-$("kBody").addEventListener("click", e => { const jo = e.target.closest("[data-jwo]"); if (jo) { jwOeffnen(+jo.dataset.jwo); return; } const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) t.scrollIntoView({block: "start", behavior: "smooth"}); } });
+$("kBody").addEventListener("click", e => { const jo = e.target.closest("[data-jwo]"); if (jo) { jwOeffnen(+jo.dataset.jwo); return; } const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({block: "start", behavior: "smooth"}); } } });
 $("kBody").addEventListener("change", e => {
   const i = e.target.closest("[data-c],[data-y]"); if (!i) return;
   const open = [...$("kBody").querySelectorAll("details")].map(d => d.open), top = $("kBody").scrollTop;
@@ -1535,6 +1535,46 @@ function jkHtml(y) {
     <div style="margin-top:8px">${zr("Diensttage gesamt", String(J.dienst), 1)}${zr("Stunden Ist " + y, de(J.ist) + " Std.")}${zr("Stunden Soll " + y, de(J.soll) + " Std.")}${zr("Mehr-/Minderstunden " + y, deS(J.saldo) + " Std.", 1)}</div>
     <p class="note">Diensttage = Außendienst + Büro + Dienst + Mobiles Arbeiten. Stunden bei diesen Arten = Ist-Stunden dieser Tage. DA = Stunden, die vom Überstundenkonto abgehen.</p></div>`;
 }
+// ---------- 1.96: lange Ansichten einklappbar (Jahr, Zulagen, Konten) – Überschrift + ⓘ, Standard zu, Zustand bleibt gespeichert
+const KL_INFO = {
+  j: [["Jahreskalender", "Alle Tage des Jahres farbig nach Art (Außendienst, Büro, Urlaub, Krank, DA …). Darunter die Legende mit Tagen und Stunden je Art."],
+    ["Überträge aus dem Vorjahr", "Was aus dem Vorjahr mitgenommen wird: Überstunden, Resturlaub, Zusatzurlaub, Nachtstunden-Übertrag, offene F-Tage. Ändern unter „Konten“."],
+    ["Urlaub", "Urlaub je Monat: Zusatzurlaub und Erholungsurlaub am Monatsanfang, genommen, Stand am Monatsende."],
+    ["Zusatzurlaub", "Zusatzurlaub nach § 12 EUrlV: halbe Tage aus Wechseldienst (Abs. 1) und Tage aus Nachtstunden (Abs. 2), dazu die Überträge ins Folgejahr."],
+    ["Wodurch", "Aufstellung Monat für Monat, woraus die Zusatzurlaubstage entstehen – aufgebaut wie der Nachweis der Dienststelle. Mit PDF."],
+    ["Zulagen", "Alle Zulagen des Jahres: brutto, steuerfrei, steuerpflichtig, Abzüge und netto, je Monat."],
+    ["Wochenenddienste", "Dienste am Wochenende bzw. Feiertag gegen genommene F-Tage, Monat für Monat, mit Stand."],
+    ["Termine", "Sport, Schießen, Schießtest, Einsatztraining: wie viele erledigt sind und an welchen Tagen."],
+    ["Monate", "Alle Monate mit Saldo, Überstunden, Nachtstunden-Übertrag und Zulagen. Antippen öffnet den Monat."]],
+  z: [["Abrechnung", "Zulagen dieses Monats mit Steuer: was steuerfrei ist, was steuerpflichtig, die Abzüge und was netto bleibt."],
+    ["Zulage für Dienst zu wechselnden Zeiten", "Schritt für Schritt: Nachtstunden, Grundbetrag, Erhöhung 0–6 Uhr, Wochenendzusatz, Höchstbetrag und Übertrag (§ 17a/§ 17b EZulV)."],
+    ["Tagegeld", "Tage mit mehr als 8 Std. Außendienst und das Tagegeld dafür. Wird gesondert gezahlt."],
+    ["Zusatzurlaub", "Was dieser Monat zum Zusatzurlaub nach § 12 EUrlV beiträgt."],
+    ["Tage im Einzelnen", "Jeder Tag des Monats mit den Werten, aus denen die Zulagen entstehen."],
+    ["Sätze", "Die verwendeten Zulagensätze und Grundbeträge. Ändern unter ⚙︎ → Zulagen."]],
+  k: [["Überstunden", "Überstunden-Konto: Stand am Monatsanfang, Saldo des Monats, DA-Abzug und Stand am Monatsende. „Stand ändern“ = eigenen Wert eintragen."],
+    ["Urlaub", "Urlaubskonto: Zusatzurlaub wird zuerst abgezogen, dann Erholungsurlaub. Mit Jubiläums-Sonderurlaub."],
+    ["Zusatzurlaub", "Zusatzurlaub nach § 12 EUrlV: Stand, neu erarbeitet, Übertrag. Verbindlich ist die Personalstelle."],
+    ["Nachtstunden", "Nachtstunden über dem Höchstbetrag der Zulage für wechselnde Zeiten, die in den Folgemonat übertragen werden."],
+    ["Wochenende", "Für jeden Dienst am Wochenende/Feiertag steht ein F-Tag zu. Hier der Abgleich mit Stand."]]};
+let klOffen = (() => { try { return new Set(JSON.parse(localStorage.getItem("arbeitszeit.klapp.v1") || "[]")); } catch (e) { return new Set(); } })();
+const klSave = () => { try { localStorage.setItem("arbeitszeit.klapp.v1", JSON.stringify([...klOffen])); } catch (e) {} };
+function klappen(box, view) {
+  [...box.children].filter(el => el.tagName === "DIV" && (el.classList.contains("sec") || el.classList.contains("kk")) && el.querySelector(":scope > h3")).forEach(el => {
+    const h3 = el.querySelector(":scope > h3"), titel = [...h3.childNodes].filter(n => n.tagName !== "I").map(n => n.textContent).join("").trim(), key = view + ":" + titel.replace(/\d{4}/g, "").replace(/\s+/g, " ").slice(0, 40);
+    const info = ((KL_INFO[view] || []).find(([p]) => titel.replace(/^[^A-Za-zÄÖÜäöü]+/, "").startsWith(p)) || [])[1] || "";
+    const end = el.classList.contains("kk") ? el.querySelector(".fr.end b") : null;
+    const d = document.createElement("details"); d.className = el.className + " klp"; if (el.id) d.id = el.id; if (el.getAttribute("style")) d.setAttribute("style", el.getAttribute("style"));
+    const sm = document.createElement("summary");
+    h3.remove(); h3.style.margin = "0";
+    sm.innerHTML = `<div class="klh">${h3.outerHTML}${info ? `<button class="ib" data-ib aria-label="Info zu ${esc(titel)}">i</button>` : ""}${end ? `<b class="klv">${esc(end.textContent)}</b>` : ""}<b class="chev">›</b></div>${info ? `<p class="note inf" style="margin:4px 0 0">${esc(info)}</p>` : ""}`;
+    d.appendChild(sm); while (el.firstChild) d.appendChild(el.firstChild);
+    if (klOffen.has(key)) d.open = true;
+    d.addEventListener("toggle", () => { if (d.open) klOffen.add(key); else klOffen.delete(key); klSave(); });
+    el.replaceWith(d);
+  });
+}
+const klAuf = el => { const d = el && el.closest("details"); if (d) d.open = true; };
 // ---------- Jahr (wie Blatt „Jahresübersicht“)
 let jY = cur.y;
 const VJ = [["ue", "Überstunden aus dem Vorjahr (Std.)", "Minus mit − eingeben"], ["nvor", "Nachtstd.-Übertrag (Zulage)", "Spalte „Übertrag Nachtstd.“ im Dezember"],
@@ -1611,12 +1651,12 @@ function fillYear() {
   h += `<div class="sec"><h3>Monate (antippen zum Öffnen)</h3><div class="mrow hd"><span>Monat</span><span>Saldo</span><span>Überst.</span><span>Ü Nacht</span><span>Zulagen €</span></div>` +
     Y.ms.map((x, i) => `<button class="mrow${y === cur.y && i + 1 === cur.m ? " cur" : ""}" data-jm="${i + 1}"><span>${MONATE_ANZ[i]}</span><span>${deS(x.S.saldo)}</span><span>${deS(x.S.ueber)}</span><span>${de(x.S.nUeb)}</span><span>${de(x.S.gesamt)}</span></button>`).join("") + `</div>
     <button class="btn pri" id="yPdf" style="width:100%">Jahresübersicht als PDF</button>`;
-  $("jBody").innerHTML = h;
+  $("jBody").innerHTML = h; klappen($("jBody"), "j"); { const pb = $("yPdf"); if (pb && pb.closest("details")) $("jBody").appendChild(pb); }
   $("yPdf").onclick = () => { try { const {blob, name} = makeYearPdf(y); deliver(blob, name, "Jahresübersicht " + y); } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); } };
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-zujahr]"); if (!b) return; e.preventDefault();
   closeSheet("zulS"); jY = +b.dataset.zujahr; fillYear(); openSheet("yearS");
-  setTimeout(() => { const s = [...document.querySelectorAll("#jBody .sec h3")].find(x => x.textContent.startsWith("Wodurch")); if (s) s.scrollIntoView({block: "start"}); }, 80); });
+  setTimeout(() => { const s = [...document.querySelectorAll("#jBody .sec h3")].find(x => x.textContent.startsWith("Wodurch")); if (s) { klAuf(s); s.scrollIntoView({block: "start"}); } }, 80); });
 $("yearBtn").onclick = () => { jY = cur.y; fillYear(); openSheet("yearS"); $("jBody").scrollTop = 0; };
 $("jPrev").onclick = () => { jY--; fillYear(); }; $("jNext").onclick = () => { jY++; fillYear(); };
 $("jBody").addEventListener("click", e => { const k = e.target.closest("[data-tokont]"); if (k) { openKont(+k.dataset.tokont, 1); return; } const b = e.target.closest("[data-jm]"); if (b) { cur = {y: jY, m: +b.dataset.jm}; closeSheet("yearS"); render(); window.scrollTo(0, 0); } });
@@ -2733,7 +2773,7 @@ function fillZul() {
   h += `<div class="sec"><h3>Sätze und Grundbeträge</h3>` + Z.saetze.map(([l, v]) => zr(l, v)).join("") + `<p class="note">Ändern unter ⚙︎ Einstellungen.</p></div>
     <button class="btn pri" id="zPdf" style="width:100%">Zulagen als PDF</button>
     <button class="btn" id="zAbr" style="width:100%;margin-top:8px">Monatsabrechnung Gehalt + Zulagen (eigenes PDF)</button>`;
-  $("zBody").innerHTML = h;
+  $("zBody").innerHTML = h; klappen($("zBody"), "z");
   $("zAbr").onclick = () => { if (!gesamtAbr(abrechnung(calcMonth(zY, zM).S, calcMonth(zY, zM).det))) { toast("Zuerst unter ⚙︎ „Besoldung“ auf Ja stellen und Beträge eintragen (Rechenart Genau)."); return; }
     try { const {blob, name} = makeAbrPdf(zY, zM); deliver(blob, name, "Monatsabrechnung " + MONATE_ANZ[zM - 1] + " " + zY); } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); } };
   $("zPdf").onclick = () => { try { const {blob, name} = makeZulPdf(zY, zM); deliver(blob, name, "Zulagen " + MONATE_ANZ[zM - 1] + " " + zY); } catch (e) { console.error(e); toast("PDF konnte nicht erstellt werden."); } };
@@ -2978,7 +3018,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214b"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214c"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
