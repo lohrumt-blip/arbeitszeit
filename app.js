@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.04";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF-Vorschau";
+const APP_VERSION = "Version 2.05";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · PDF mit Passwort";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1005,13 +1005,18 @@ async function pvSenden(v, knopf) {
   if (!pvAuswahl().length) { toast("Unter ⚙︎ → Extras → PDF-Versand mindestens ein PDF auf Ja stellen."); return false; }
   if (!window.jspdf) { if (knopf) knopf.disabled = true; try { await ladePdf(); } catch (e) { toast("PDF-Programm konnte nicht geladen werden."); return false; } finally { if (knopf) knopf.disabled = false; } toast("Bereit – bitte noch einmal tippen."); return false; }
   if (mail && navigator.clipboard) { try { navigator.clipboard.writeText(mail).catch(() => {}); } catch (e) {} }
-  const {F, fehlt} = pvDateien(v.y, v.m), mn = MONATE_ANZ[v.m - 1] + " " + v.y;
+  let {F, fehlt} = pvDateien(v.y, v.m); const mn = MONATE_ANZ[v.m - 1] + " " + v.y;
   if (!F.length) { toast("Keine PDFs erstellt" + (fehlt.length ? ": " + fehlt.join(", ") : ".")); return false; }
   const title = "Arbeitszeit " + mn, text = "PDFs für " + mn + (mail ? "\nAn: " + mail : "");
+  if (window.pdfSchutz) { // 2.05: erst fragen – mit Passwort verschlüsseln oder ohne?
+    const aus = await new Promise(ok => window.pdfSchutz.fragen(F.map(f => ({blob: f, name: f.name})), x => ok(x), {abbruch: () => ok(null)}));
+    if (!aus) return false;
+    F = aus.map(x => new File([x.blob], x.name, {type: "application/pdf"}));
+  }
   if (!(window.claude && window.claude.use) && navigator.share && navigator.canShare && navigator.canShare({files: F})) {
     try { await navigator.share({files: F, title, text}); }
     catch (e) { if (e && e.name === "AbortError") return false; toast("Teilen hat nicht geklappt."); return false; }
-  } else { for (const f of F) await deliver(f, f.name, title, true); }
+  } else { for (const f of F) await deliverDirekt(f, f.name, title, true); }
   if (fehlt.length) toast("Nicht dabei: " + fehlt.join(", "));
   else if (mail) toast("Adresse kopiert – in Mail bei „An“ einsetzen.");
   return true;
@@ -1772,7 +1777,9 @@ async function pdfVorschau(blob, filename, title) {
 function pdfVZu() { const v = $("pdfV"); if (!v.classList.contains("open")) return; v.classList.remove("open"); document.documentElement.style.overflow = ""; $("pdfVBody").innerHTML = ""; if (pvFokus && pvFokus.focus) try { pvFokus.focus(); } catch (e) {} }
 $("pdfVClose").onclick = pdfVZu;
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("pdfV").classList.contains("open")) { e.stopImmediatePropagation(); pdfVZu(); } }, true);
-async function deliverDirekt(blob, filename, title) {
+async function deliverDirekt(blob, filename, title, geprueft) {
+  // 2.05: vor dem Senden eines PDFs fragen: mit Passwort (AES-256) verschlüsseln oder ohne?
+  if (!geprueft && blob && blob.type === "application/pdf" && window.pdfSchutz) return window.pdfSchutz.fragen([{blob, name: filename}], aus => deliverDirekt(aus[0].blob, aus[0].name, title, true));
   // In Claude (App oder Browser): Datei über Claude weitergeben – in der Claude-iPhone-App öffnet sich das Teilen-Menü (Mail).
   if (!downloads && window.claude && window.claude.use) { try { downloads = await window.claude.use("downloads"); } catch (e) {} }
   if (downloads) {
@@ -3548,6 +3555,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { vlSti
 
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.05", "14.12.2026", ["Vor dem Teilen fragt die App: mit Passwort verschlüsseln (AES-256) oder ohne – wichtig bei persönlichen Daten.", "Das Passwort nie im selben Chat oder in derselben Mail mitschicken – lieber anrufen oder per SMS."]],
   ["2.04", "14.12.2026", ["PDFs öffnen sich zuerst als Vorschau in der App. Oben „Teilen“ schickt sie dann per Mail, WhatsApp usw."]],
   ["2.03", "14.12.2026", ["Einstellungen aufgeräumt: alle vier Reiter in einer Zeile mit Symbol.", "Barrierefreiheit und Sicherung zeigen ihren Inhalt direkt, ohne extra Karte.", "„alle auf / alle zu“ nur noch, wo es mehrere Bereiche gibt."]],
   ["2.02", "14.12.2026", ["Vorlesen direkt in der App: ⚙︎ → Barrierefreiheit → Vorlesen. Antippen liest vor, der 🔊-Knopf liest die ganze Ansicht.", "Textgröße mit Namen: Wie iPhone, Normal, Groß, Sehr groß, Riesig.", "Dieses Fenster „Was ist neu?“ – jederzeit wieder unter ⚙︎ oben neben der Version."]],
