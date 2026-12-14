@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.98";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Heute-Rahmen repariert";
+const APP_VERSION = "Version 1.99";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Leiste und Ferien-Schrift";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1613,6 +1613,8 @@ function fillYear() {
     ["DuZ gesamt (€)", de(Y.duz)], ["Resturlaub (Tage)", nf(Y.rest) + (Y.restZu ? " (Z " + nf(Y.restZu) + ")" : ""), 1], ["Termine offen", String(Y.tmOffen)], ["Tagegeld gesamt (€)", de(Y.tg)],
     ["Zulage wechs. Zeiten (€)", de(Y.dwz)], ["Wechseldienst erfüllt", Y.erfuellt + " von 12"], ["Zulagen brutto (€)", de(Y.gesamt), 1], ["Zulagen netto (€)", de(Y.st.netto), 1]];
   let h = `<div class="sums">${tiles.map(([l, v, hl, w]) => `<div class="${hl ? "hl" : ""}${w ? " warn" : ""}"><span class="lbl">${l}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+  { let T = []; try { T = spTabs(); } catch (e) {}
+    if (T.length) h += `<div class="sec" style="margin-top:12px"><button class="spo" data-spopen style="border:0;background:none;color:var(--ink);padding:0"><span>⚽ Sportergebnisse<small>${esc(T.map(x => x[1]).join(" · "))} – Tabellen und Ergebnisse</small></span><b class="chev">›</b></button></div>`; }
   h += jkHtml(y);
   h += `<div class="sec" style="margin-top:12px"><h3>Überträge aus dem Vorjahr (Stand 31.12.${y - 1})</h3>` +
     [["Überstunden", deS(yi.ue)], ["Resturlaub (Tage)", nf(yi.rest)], ["Zusatzurlaub (Tage)", nf(yi.zuvj)], ["Nachtstd.-Übertrag", de(yi.nvor)], ["F-Tage offen", nf(yi.fvj)]].map(([l, v]) => `<div class="zrow"><span>${l}</span><b>${v}</b></div>`).join("") +
@@ -3018,7 +3020,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214e"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214f"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3391,7 +3393,7 @@ function spErgebnisse(k) {
   return blk("Letzte Ergebnisse" + (gL ? " · " + gL : ""), letzt.slice(-18)) + blk("Nächste Spiele" + (gN ? " · " + gN : ""), next.slice(0, 18));
 }
 function spTabelleHtml(D, k) {
-  if (!D || !D.tab || !D.tab.length) return `<p class="note">${k === "dfb" ? "Der DFB-Pokal hat keine Tabelle (K.-o.-Runden)." : "Noch keine Tabelle – bitte „Aktualisieren“ tippen. Ohne Internet bleibt der letzte Stand."}</p>`;
+  if (!D || !D.tab || !D.tab.length) return `<p class="note">${k === "dfb" ? "Der DFB-Pokal hat keine Tabelle (K.-o.-Runden)." : "Noch keine Tabelle – bitte oben 🔄 tippen. Ohne Internet bleibt der letzte Stand."}</p>`;
   const team = setting("set_spteam").toLowerCase().trim(), n = D.tab.length;
   const cls = r => (team && r.n.toLowerCase().includes(team) ? "me " : "") + (n < 16 ? "" : k === "bl1" ? (r.pl <= 4 ? "cl" : r.pl >= n - 1 ? "ab" : "") : k === "bl2" ? (r.pl <= 2 ? "cl" : r.pl >= n - 1 ? "ab" : "") : "");
   return `<table class="stb"><thead><tr><th class="p">#</th><th class="n">Verein</th><th class="k">Sp</th><th class="t">Tore</th><th class="k">±</th><th class="pk">Pkt</th></tr></thead><tbody>${D.tab.map(r => `<tr class="${cls(r)}"><td class="p">${r.pl}</td><td class="n">${esc(kurzN(r.n, r.kurz))}</td><td>${r.sp}</td><td>${r.g}:${r.o}</td><td>${r.d > 0 ? "+" : ""}${r.d}</td><td class="pk">${r.pk}</td></tr>`).join("")}</tbody></table>`
@@ -3419,10 +3421,11 @@ async function spAktualisieren(zwingen) {
   try { await spLaden(k, zwingen); } catch (e) {} finally { spLaeuft = false; }
   if ($("spS").classList.contains("open")) fillSport();
 }
-$("spBtn").onclick = () => { fillSport(); openSheet("spS"); $("spBody").scrollTop = 0; spAktualisieren(false); };
+function openSport() { fillSport(); openSheet("spS"); $("spBody").scrollTop = 0; spAktualisieren(false); }
+document.addEventListener("click", e => { if (e.target.closest("[data-spopen]")) { e.preventDefault(); openSport(); } });
 $("spBody").addEventListener("click", e => { const t = e.target.closest("[data-spt]"); if (t) { spTab = t.dataset.spt; fillSport(); spAktualisieren(false); return; }
   if (e.target.closest("[data-spgo]")) { toast("Wird aktualisiert …"); spAktualisieren(true); } });
-function spKnopf() { try { const b = $("spBtn"); if (b) b.hidden = !spTabs().length; } catch (e) {} }
+function spKnopf() {}
 setTimeout(onlAuto, 1500);
 // 1.98: Rahmen um „heute“ wandert mit – auch wenn die App über Mitternacht offen bleibt oder aus dem Hintergrund zurückkommt
 let heuteKey = isoD(new Date());
