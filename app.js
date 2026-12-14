@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 1.99";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Leiste und Ferien-Schrift";
+const APP_VERSION = "Version 2.00";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Barrierefreiheit";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1318,11 +1318,11 @@ function fillKont() {
     det("Stand ändern", `<h4>Jahresanfang ${y}</h4>` + yIn("fvj")) + `</div>`;
   $("kBody").innerHTML = h; klappen($("kBody"), "k");
 }
-function openKont(y, m, ziel) { kY = y; kM = m; fillKont(); openSheet("kontS"); $("kBody").scrollTop = 0; if (ziel) setTimeout(() => { const e = $("k-" + ziel); if (e) { if (e.tagName === "DETAILS") e.open = true; e.scrollIntoView({block: "start"}); } }, 60); }
+function openKont(y, m, ziel) { kY = y; kM = m; fillKont(); openSheet("kontS"); $("kBody").scrollTop = 0; if (ziel) setTimeout(() => { const e = $("k-" + ziel); if (e) { const dd = e.tagName === "DETAILS" ? e : e.querySelector("details"); if (dd) dd.open = true; e.scrollIntoView({block: "start"}); } }, 60); }
 $("kontBtn").onclick = () => openKont(cur.y, cur.m);
 $("kPrev").onclick = () => { if (--kM < 1) { kM = 12; kY--; } fillKont(); };
 $("kNext").onclick = () => { if (++kM > 12) { kM = 1; kY++; } fillKont(); };
-$("kBody").addEventListener("click", e => { const jo = e.target.closest("[data-jwo]"); if (jo) { jwOeffnen(+jo.dataset.jwo); return; } const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({block: "start", behavior: "smooth"}); } } });
+$("kBody").addEventListener("click", e => { const jo = e.target.closest("[data-jwo]"); if (jo) { jwOeffnen(+jo.dataset.jwo); return; } const b = e.target.closest("[data-k]"); if (b) { const t = $("k-" + b.dataset.k); if (t) { const dd = t.tagName === "DETAILS" ? t : t.querySelector("details"); if (dd) dd.open = true; t.scrollIntoView({block: "start", behavior: "smooth"}); } } });
 $("kBody").addEventListener("change", e => {
   const i = e.target.closest("[data-c],[data-y]"); if (!i) return;
   const open = [...$("kBody").querySelectorAll("details")].map(d => d.open), top = $("kBody").scrollTop;
@@ -1489,13 +1489,14 @@ const JK_KAT = [
   ["ad", "Außendienst", "Art „AD“: Dienst draußen, zählt für Tagegeld (über 8 Std.).", [47, 111, 214]],
   ["b", "Büro (DaA)", "Art „DaA“ (Dienst an der Amtsstelle): Dienst im Büro.", [18, 130, 122]],
   ["d", "Dienst", "Tag mit Dienstzeiten ohne besondere Art.", [93, 106, 128]],
-  ["mo", "Mobiles Arbeiten", "Art „Mobiles Arbeiten“: Arbeit von zu Hause.", [76, 140, 43]],
+  ["mo", "Mobiles Arbeiten", "Art „Mobiles Arbeiten“: Arbeit von zu Hause.", [63, 122, 34]],
   ["u", "Urlaub", "Erholungsurlaub (inkl. Zusatzurlaub).", [232, 131, 58]],
-  ["su", "Sonderurlaub", "Sonderurlaub, z. B. Dienstjubiläum.", [214, 69, 122]],
-  ["k", "Krank", "Dienstunfähig krank.", [214, 69, 69]],
+  ["su", "Sonderurlaub", "Sonderurlaub, z. B. Dienstjubiläum.", [194, 58, 107]],
+  ["k", "Krank", "Dienstunfähig krank.", [199, 58, 58]],
   ["da", "DA", "Dienstausgleich: freier Tag, die Stunden gehen vom Überstundenkonto ab.", [201, 161, 0]],
   ["f", "F-Tag / Freizeitausgleich", "F-Tag für einen Wochenend- oder Feiertagsdienst bzw. Freizeitausgleich.", [140, 91, 214]],
   ["fr", "frei", "Als „frei“ eingetragen (z. B. dienstfreier Tag).", [150, 160, 175]]];
+const JK_NAME = {}; JK_KAT.forEach(([k, l]) => JK_NAME[k] = l);
 function jkKat(d) {
   const a = d.art || "", hasT = (d.b1 && d.e1) || (d.b2 && d.e2);
   if (a === "Urlaub") return "u"; if (a === "Sonderurlaub") return "su"; if (a === "Krank") return "k"; if (a === "DA") return "da";
@@ -1524,9 +1525,10 @@ function jkHtml(y) {
   const J = jkDaten(y), h0 = new Date(), WK = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
   const mon = J.M.map(({m, T}) => {
     const lead = (T[0].wd + 6) % 7;
-    return `<div class="jkm"><button class="jkh" data-jm="${m}">${MONATE_ANZ[m - 1]}</button><div class="jkg">${WK.map(w => `<i>${w[0]}</i>`).join("")}${"<span></span>".repeat(lead)}${T.map(x => {
+    return `<div class="jkm"><button class="jkh" data-jm="${m}">${MONATE_ANZ[m - 1]}</button><div class="jkg">${WK.map(w => `<i aria-hidden="true">${w[0]}</i>`).join("")}${"<span></span>".repeat(lead)}${T.map(x => {
       const heute = h0.getFullYear() === y && h0.getMonth() + 1 === m && h0.getDate() === x.t;
-      return `<span class="${x.k ? "jk-" + x.k : ""}${x.ft ? " jft" : x.wd === 0 || x.wd === 6 ? " jwe" : ""}${heute ? " jhe" : ""}"${x.ft ? ` title="${esc(x.ft)}"` : ""}>${x.t}</span>`; }).join("")}</div></div>`; }).join("");
+      const lab = x.t + ". " + MONATE_ANZ[m - 1] + (x.k ? ": " + JK_NAME[x.k] : "") + (x.ft ? ", " + x.ft : x.wd === 0 ? ", Sonntag" : x.wd === 6 ? ", Samstag" : "") + (heute ? ", heute" : "");
+      return `<span role="img" aria-label="${esc(lab)}" class="${x.k ? "jk-" + x.k : ""}${x.ft ? " jft" : x.wd === 0 || x.wd === 6 ? " jwe" : ""}${heute ? " jhe" : ""}"${x.ft ? ` title="${esc(x.ft)}"` : ""}>${x.t}</span>`; }).join("")}</div></div>`; }).join("");
   const leg = JK_KAT.map(([k, l, info]) => `<div class="jkl"><span class="jkc jk-${k}"></span><span class="jkt"><b>${esc(l)}</b><small>${esc(info)}</small></span><b class="jkn">${J.cnt[k]}${J.std[k] ? `<small>${de(J.std[k])} Std.</small>` : k === "da" && J.cnt.da ? `<small>−${de(J.daStd)} Std.</small>` : ""}</b></div>`).join("");
   const zr = (l, v, b) => `<div class="zrow"><span>${b ? "<b>" + esc(l) + "</b>" : esc(l)}</span><b>${esc(v)}</b></div>`;
   return `<div class="sec jk"><h3>Jahreskalender ${y}</h3><div class="jkw">${mon}</div>
@@ -1564,14 +1566,20 @@ function klappen(box, view) {
     const h3 = el.querySelector(":scope > h3"), titel = [...h3.childNodes].filter(n => n.tagName !== "I").map(n => n.textContent).join("").trim(), key = view + ":" + titel.replace(/\d{4}/g, "").replace(/\s+/g, " ").slice(0, 40);
     const info = ((KL_INFO[view] || []).find(([p]) => titel.replace(/^[^A-Za-zÄÖÜäöü]+/, "").startsWith(p)) || [])[1] || "";
     const end = el.classList.contains("kk") ? el.querySelector(".fr.end b") : null;
-    const d = document.createElement("details"); d.className = el.className + " klp"; if (el.id) d.id = el.id; if (el.getAttribute("style")) d.setAttribute("style", el.getAttribute("style"));
+    // 2.00: Hülle trägt Karte + ⓘ, damit kein Knopf im aufklappbaren Kopf steckt (VoiceOver)
+    const w = document.createElement("div"); w.className = el.className + " klw"; if (el.id) w.id = el.id; if (el.getAttribute("style")) w.setAttribute("style", el.getAttribute("style"));
+    const d = document.createElement("details"); d.className = "klp";
     const sm = document.createElement("summary");
     h3.remove(); h3.style.margin = "0";
-    sm.innerHTML = `<div class="klh">${h3.outerHTML}${info ? `<button class="ib" data-ib aria-label="Info zu ${esc(titel)}">i</button>` : ""}${end ? `<b class="klv">${esc(end.textContent)}</b>` : ""}<b class="chev">›</b></div>${info ? `<p class="note inf" style="margin:4px 0 0">${esc(info)}</p>` : ""}`;
-    d.appendChild(sm); while (el.firstChild) d.appendChild(el.firstChild);
+    sm.innerHTML = `<div class="klh">${h3.outerHTML}${end ? `<b class="klv">${esc(end.textContent)}</b>` : ""}${info ? `<span class="klsp" aria-hidden="true"></span>` : ""}<b class="chev" aria-hidden="true">›</b></div>`;
+    d.appendChild(sm); if (info) { const p = document.createElement("p"); p.className = "note inf"; p.textContent = info; d.appendChild(p); }
+    while (el.firstChild) d.appendChild(el.firstChild);
     if (klOffen.has(key)) d.open = true;
     d.addEventListener("toggle", () => { if (d.open) klOffen.add(key); else klOffen.delete(key); klSave(); });
-    el.replaceWith(d);
+    w.appendChild(d);
+    if (info) { const b = document.createElement("button"); b.className = "ib klib"; b.type = "button"; b.textContent = "i"; b.setAttribute("aria-label", "Info zu " + titel); b.setAttribute("data-ib", "");
+      w.appendChild(b); }
+    el.replaceWith(w);
   });
 }
 const klAuf = el => { const d = el && el.closest("details"); if (d) d.open = true; };
@@ -2632,7 +2640,7 @@ function makeYearPdf(y) {
       const lead = (T[0].wd + 6) % 7;
       T.forEach((x, n) => { const p = lead + n, c = p % 7, r = Math.floor(p / 7), bx = cx + c * cs, by = cy - 22 - (r + 1) * cs;
         if (x.k) rect(bx + 0.6, by + 0.6, cs - 1.2, cs - 1.2, KC[x.k]);
-        const col = x.k ? [255, 255, 255] : x.ft ? [232, 131, 58] : (x.wd === 0 || x.wd === 6) ? [150, 150, 150] : [0, 0, 0];
+        const col = x.k ? (["u", "da", "fr"].includes(x.k) ? [20, 20, 20] : [255, 255, 255]) : x.ft ? [232, 131, 58] : (x.wd === 0 || x.wd === 6) ? [150, 150, 150] : [0, 0, 0];
         txt(String(x.t), bx + cs / 2, by + cs / 2 - 2.3, 6.5, !!(x.k || x.ft), col, "center"); }); });
     // Legende rechts
     const lx = M + calW + 20, lw = W - M - lx; let ly = top - 10;
@@ -3020,7 +3028,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214f"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214g"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3308,7 +3316,7 @@ $("list").addEventListener("click", e => {
 }, true);
 
 // Info-Knöpfe: Erklärtext auf-/zuklappen
-document.addEventListener("click", e => { const b = e.target.closest("[data-ib]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const box = b.closest(".set, .ibx, .msub, .sec"); if (box) box.classList.toggle("io"); }, true);
+document.addEventListener("click", e => { const b = e.target.closest("[data-ib]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const box = b.closest(".klw, .set, .ibx, .msub, .sec"); if (box) { box.classList.toggle("io"); if (box.classList.contains("klw") && box.classList.contains("io")) { const d = box.querySelector(":scope > details"); if (d) d.open = true; } } }, true);
 // Ansicht anpassen (👁 in der Monatsleiste): Bereiche je Gerät ein-/ausblenden
 const ANS_KEY = "arbeitszeit.ansicht.v1";
 const ANS = [["heute", "Heute & nächster Dienst", "Karte ganz oben"], ["ueber", "Überstunden gesamt", "große Zahl mit Monat und Übertrag"], ["mini", "Soll · Ist · Saldo", ""], ["ampel", "Ampel", "Dienstpaare, Resturlaub, F-Tage, Zulagen"], ["url", "Nächster Urlaub", "mit Liste der Urlaube"], ["pt", "Private Termine", "Erinnerung auf der Startseite"], ["hinw", "Hinweise & Termine", ""], ["plan", "Urlaubsplaner-Zeile", "nur wenn freigeschaltet"], ["sport", "Sport im Kalender", "Klappzeile am Tag"], ["weTog", "„Wochenenden zuklappen“-Knopf", ""]];
@@ -3427,6 +3435,21 @@ $("spBody").addEventListener("click", e => { const t = e.target.closest("[data-s
   if (e.target.closest("[data-spgo]")) { toast("Wird aktualisiert …"); spAktualisieren(true); } });
 function spKnopf() {}
 setTimeout(onlAuto, 1500);
+// 2.00 Barrierefreiheit: Fenster mit Namen für VoiceOver, breite Tabellen per Tastatur scrollbar, iPhone-Textgröße übernehmen
+document.querySelectorAll(".sheet, .dlg").forEach((el, i) => {
+  if (!el.getAttribute("role")) { el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); }
+  const h = el.querySelector("h2, h3, h4, p"); if (h) { if (!h.id) h.id = "dlgh" + i; el.setAttribute("aria-labelledby", h.id); }
+});
+new MutationObserver(() => document.querySelectorAll(".hs:not([tabindex])").forEach(x => { x.setAttribute("tabindex", "0"); x.setAttribute("role", "region"); x.setAttribute("aria-label", "Tabelle, seitlich scrollbar"); })).observe(document.body, {childList: true, subtree: true});
+(function textGroesse() {
+  try {
+    if (!window.CSS || !CSS.supports("font", "-apple-system-body")) return;
+    const pr = document.createElement("span"); pr.style.cssText = "font:-apple-system-body;position:absolute;visibility:hidden"; pr.textContent = "x"; document.body.appendChild(pr);
+    const px = parseFloat(getComputedStyle(pr).fontSize); pr.remove();
+    const f = Math.min(1.35, Math.max(1, px / 17));
+    if (f > 1.01) { document.documentElement.style.setProperty("--tz", f); document.body.style.zoom = f; }
+  } catch (e) {}
+})();
 // 1.98: Rahmen um „heute“ wandert mit – auch wenn die App über Mitternacht offen bleibt oder aus dem Hintergrund zurückkommt
 let heuteKey = isoD(new Date());
 const heuteCheck = () => { const k = isoD(new Date()); if (k !== heuteKey) { heuteKey = k; memo.clear(); render(); } };
