@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.00";
-const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Barrierefreiheit";
+const APP_VERSION = "Version 2.01";
+const APP_STAND = APP_VERSION + " · Stand 14.12.2026 · Reiter Barrierefreiheit";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -689,7 +689,7 @@ function render() {
     rows.map(([l, a, b, k, f]) => `<span class="l">${l}</span><span class="v${carry.manual[k] ? " man" : ""}">${f(a)}</span><span class="a">→</span><span class="v">${f(b)}</span>`).join("");
   $("uebF").innerHTML = `<span>Zusatzurlaub erarbeitet ${cur.y}: <b>${tg(yr.zu.t28)}</b></span><span>diesen Monat: <b>${S.zuHalb ? "½ Tag" : "kein"}</b></span>`;
   $("planCard").hidden = !planAn();
-  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis(); pvHinweis(); if (typeof spKnopf === "function") spKnopf();
+  heuteKarte(); urlaubKarte(); bakHinweis(); ptHinweis(); pvHinweis(); if (typeof spKnopf === "function") spKnopf(); try { a11yAnwenden(); } catch (e) {}
   const md = monthData(cur.y, cur.m);
   const today = new Date(); let html = "", weZu = state.settings._wezu === "Ja", weN = 0;
   for (let t = 1; t <= S.tage; t++) {
@@ -1380,6 +1380,15 @@ GROUPS.push(["PDF-Versand", [
   ["set_pv_jahr", "Jahresübersicht (Stand Vormonat)", "", ["Nein", "Ja"]],
   ["set_pv_zu", "Zusatzurlaub-Nachweis (Stand Vormonat)", "", ["Nein", "Ja"]]]]);
 Object.assign(DEFAULTS, {set_pv: "Nein", set_pvmail: "", set_pvtag: "3", set_pv_mon: "Ja", set_pv_zul: "Ja", set_pv_abr: "Nein", set_pv_jahr: "Nein", set_pv_zu: "Nein"});
+// 2.01: Barrierefreiheit – app-eigene Einstellungen (VoiceOver selbst kann eine Web-App nicht schalten)
+GROUPS.push(["Barrierefreiheit", [
+  ["set_a11y_text", "Textgröße", "Automatisch = wie am iPhone eingestellt (Einstellungen → Anzeige & Helligkeit → Textgröße bzw. Bedienungshilfen → Anzeige & Textgröße → Größerer Text). Oder hier fest vergrößern. Alles in der App wird dann größer, auch die Knöpfe.", ["Automatisch", "100 %", "115 %", "130 %", "150 %"]],
+  ["set_a11y_kontrast", "Hoher Kontrast", "Graue Schrift wird dunkler (bzw. heller im Dunkelmodus), Linien und Kartenränder kräftiger. Hilft bei Sonne oder schwachen Augen.", ["Nein", "Ja"]],
+  ["set_a11y_fett", "Fette Schrift", "Alle Texte etwas dicker.", ["Nein", "Ja"]],
+  ["set_a11y_bewegung", "Bewegung reduzieren", "Keine Animationen beim Öffnen von Fenstern und Aufklappen. Ist am iPhone „Bewegung reduzieren“ an (Bedienungshilfen → Bewegung), hält sich die App sowieso daran.", ["Nein", "Ja"]],
+  ["set_a11y_links", "Links unterstreichen", "Antippbare Textlinks werden unterstrichen, damit man sie nicht nur an der Farbe erkennt.", ["Nein", "Ja"]],
+  ["set_a11y_ferien", "Ferien-Schrift im Kalender", "Das blasse Wasserzeichen „Weihnachtsferien“ usw. in der Monatsliste. Ausblenden, wenn es beim Lesen stört (VoiceOver liest die Ferien trotzdem vor).", ["Zeigen", "Ausblenden"]]]]);
+Object.assign(DEFAULTS, {set_a11y_text: "Automatisch", set_a11y_kontrast: "Nein", set_a11y_fett: "Nein", set_a11y_bewegung: "Nein", set_a11y_links: "Nein", set_a11y_ferien: "Zeigen"});
 // Faltmenüs: thematisch sortiert (die Felder selbst stehen oben in GROUPS)
 const ITEM = {}; GROUPS.forEach(([, it]) => it.forEach(x => ITEM[x[0]] = x));
 const FOLDS = [
@@ -1395,6 +1404,7 @@ const FOLDS = [
   ["hr", "⏳", "Ruhestand hinausschieben", "Zuschlag § 7a BBesG: 10 % vom Grundgehalt", ["set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"]],
   ["onl", "📡", "Online-Daten: Ferien, Feiertage, Sport", "Aktualisieren, Sport im Kalender, Handkorrekturen", ["@onl", "#Sport im Kalender", "set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "#Handkorrekturen (haben Vorrang)", "@korr"]],
   ["pv", "✉️", "PDF-Versand mit Erinnerung", "Monats-PDFs an eine Adresse, Erinnerung ab einem Tag", ["set_pv", "set_pvmail", "set_pvtag", "#Welche PDFs?", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "@pv"]],
+  ["a11y", "♿", "Barrierefreiheit", "Textgröße, Kontrast, Schrift, Bewegung", ["set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "@a11y"]],
   ["sich", "💾", "Sicherung", "Daten sichern, laden, Standard", ["@sich"]]];
 const foldOpen = new Set(); let setTab = "kern";
 $("setBody").addEventListener("click", e => { const b = e.target.closest("[data-stab]"); if (!b) return; setTab = b.dataset.stab; fillSettings(); $("setBody").scrollTop = 0; });
@@ -1417,7 +1427,7 @@ function fillSettings() {
   const aus = id => einfach && ((id === "ein" && setting("set_bes") !== "Ja" && !stGesetzt));  // 1.73: Hundewesen steht vorne und bleibt immer sichtbar
   const ausN = FOLDS.filter(f => aus(f[0])).map(f => f[2].split(":")[0]);
   h += `<div class="set" style="margin:0 0 10px;background:var(--card);border-radius:14px;padding:8px 12px"><div class="lt">Einfache Ansicht<small>${ausN.length ? "ausgeblendet, solange nicht benutzt: " + esc(ausN.join(", ")) : "blendet Selten-Genutztes aus, solange es aus ist"}</small></div><select data-s="set_einfach"><option${einfach ? " selected" : ""}>Ja</option><option${einfach ? "" : " selected"}>Nein</option></select></div>`;
-  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "pv", "ein", "hr"]], ["daten", "Sicherung", ["sich"]]];
+  const TABS = [["kern", "Arbeitszeit & Zulagen", ["az", "zul", "hund", "vorl", "abw", "zu", "term", "pers"]], ["extra", "Extras", ["onl", "pv", "ein", "hr"]], ["a11y", "Barrierefreiheit", ["a11y"]], ["daten", "Sicherung", ["sich"]]];
   const tab = TABS.find(x => x[0] === setTab) || TABS[0];
   { const re = /<div class="set" style="margin:0 0 10px;background:var\(--card\)[\s\S]*?<\/select><\/div>/, mE = h.match(re); h = h.replace(re, "");
     h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}">${l}</button>`).join("")}</div>`;
@@ -1425,7 +1435,7 @@ function fillSettings() {
   const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
   TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
-    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@pv") b += pvHtml(); else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
+    keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@pv") b += pvHtml(); else if (k === "@a11y") b += a11yHtml(); else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
     const an = id === "hund" && setting("set_hund") === "Ja" ? " · an" : id === "ein" && setting("set_bes") === "Ja" ? " · Gehalt an" : "";
     h += `<details class="fold" data-fold="${id}"${foldOpen.has(id) ? " open" : ""}${tabVon(id) !== tab[0] ? " hidden" : ""}><summary><i>${ic}</i><span>${esc(t)}<small>${esc(hint + an)}</small></span><b class="chev">›</b></summary><div class="fb">${b}</div></details>`;
   });
@@ -1437,13 +1447,13 @@ function fillSettings() {
   hzWire(); vorlWire();
   $("bkSave").onclick = saveBackup; $("bkLoad").onclick = () => $("restoreIn").click();
   $("setReset").onclick = () => confirmDlg("Alle Sätze und Regeln auf Standard zurücksetzen? Name und eingetragene Tage bleiben.", "Zurücksetzen", () => {
-    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
+    const keep = {}; ["set_sp_bl1", "set_sp_bl2", "set_sp_dfb", "set_sp_ucl", "set_sp_uel", "set_sp_tur", "set_sp_f1", "set_spteam", "set_spauto", "set_a11y_text", "set_a11y_kontrast", "set_a11y_fett", "set_a11y_bewegung", "set_a11y_links", "set_a11y_ferien", "set_pv", "set_pvmail", "set_pvtag", "set_pv_mon", "set_pv_zul", "set_pv_abr", "set_pv_jahr", "set_pv_zu", "stellenz", "persnr", "set_eintritt", "set_djbeginn", "set_dj25", "set_dj40", "set_dj50", "set_djtage", "set_ruhe", "set_einfach", "set_ferien", "set_fwe", "set_krplan", "set_hund", "set_hundort", "set_hundst", "name", "amtsbez", "set_gebjahr", "arbeitszeit", "orgeinheit", "set_stkl", "set_kfb", "set_stbrutto", "set_pkv", "set_faktor", "set_stfb", "set_kist", "set_bes", "set_besgr", "set_gg", "set_amtz", "set_az", "set_polz", "set_pz", "set_fzverh", "set_fz1", "set_fzk", "set_fzkb", "set_vlj", "set_vlag", "set_bpfl", "set_bfrei", "set_sonstabz", "set_lstref", "set_kistland", "set_hr", "set_hrab", "set_hrbis", "set_hrsatz", "set_hr2"].forEach(k => { if (state.settings[k] !== undefined) keep[k] = state.settings[k]; });
     state.settings = Object.assign(keep, {_zeiten: state.settings._zeiten, _zinfo: state.settings._zinfo, _calopt: state.settings._calopt, _lastp: state.settings._lastp, _wezu: state.settings._wezu, _planer: state.settings._planer, _plan: state.settings._plan, _korr: state.settings._korr, _pvDone: state.settings._pvDone}); state.settingsT = Date.now(); persist("settings"); fillSettings(); render(); toast("Standardwerte gesetzt.");
   });
 }
 $("setBody").addEventListener("change", e => {
   const i = e.target.closest("[data-s]"); if (!i) return;
-  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings(); else if (/^set_pv/.test(i.dataset.s) && $("pvBox")) $("pvBox").outerHTML = pvHtml();
+  state.settings[i.dataset.s] = i.value.trim(); state.settingsT = Date.now(); persist("settings"); render(); if (i.dataset.s === "set_einfach") fillSettings(); else if (/^set_pv/.test(i.dataset.s) && $("pvBox")) $("pvBox").outerHTML = pvHtml(); if (/^set_a11y/.test(i.dataset.s)) a11yAnwenden();
 });
 // Hundewesen: zusätzliche Zeiten mit Datum (Tierarzt / Sonstiges) – landen beim jeweiligen Tag (Felder htz/hso)
 const HZ = [["htz", "Tierarzt"], ["hso", "Sonstiges mit Hund"]];
@@ -3028,7 +3038,7 @@ function makeZuPdf(y) {
 // PDF-Programm (jsPDF) erst laden, wenn ein PDF gebraucht wird; offline kommt es aus dem Speicher der Web-App
 let pdfLaden = null;
 function ladePdf() { if (window.jspdf) return Promise.resolve(); if (pdfLaden) return pdfLaden;
-  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214g"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
+  pdfLaden = new Promise((ok, err) => { const s = document.createElement("script"); s.src = "jspdf.umd.min.js?v=20261214h"; s.onload = ok; s.onerror = () => { pdfLaden = null; err(); }; document.head.appendChild(s); }); return pdfLaden; }
 document.addEventListener("click", e => {
   if (window.jspdf) return;
   const b = e.target.closest('[data-pdf]:not([data-pdf^="ics"]), #yPdf, #plPdf, #zPdf, #zAbr, [data-zupdf]'); if (!b) return;
@@ -3441,15 +3451,30 @@ document.querySelectorAll(".sheet, .dlg").forEach((el, i) => {
   const h = el.querySelector("h2, h3, h4, p"); if (h) { if (!h.id) h.id = "dlgh" + i; el.setAttribute("aria-labelledby", h.id); }
 });
 new MutationObserver(() => document.querySelectorAll(".hs:not([tabindex])").forEach(x => { x.setAttribute("tabindex", "0"); x.setAttribute("role", "region"); x.setAttribute("aria-label", "Tabelle, seitlich scrollbar"); })).observe(document.body, {childList: true, subtree: true});
-(function textGroesse() {
-  try {
-    if (!window.CSS || !CSS.supports("font", "-apple-system-body")) return;
+function iosTextFaktor() {
+  try { if (!window.CSS || !CSS.supports("font", "-apple-system-body")) return 1;
     const pr = document.createElement("span"); pr.style.cssText = "font:-apple-system-body;position:absolute;visibility:hidden"; pr.textContent = "x"; document.body.appendChild(pr);
-    const px = parseFloat(getComputedStyle(pr).fontSize); pr.remove();
-    const f = Math.min(1.35, Math.max(1, px / 17));
-    if (f > 1.01) { document.documentElement.style.setProperty("--tz", f); document.body.style.zoom = f; }
-  } catch (e) {}
-})();
+    const px = parseFloat(getComputedStyle(pr).fontSize); pr.remove(); return Math.min(1.35, Math.max(1, px / 17)); } catch (e) { return 1; }
+}
+function a11yAnwenden() {
+  const t = setting("set_a11y_text"), f = t === "Automatisch" ? iosTextFaktor() : (parseInt(t, 10) || 100) / 100;
+  document.body.style.zoom = f > 1.01 ? f : ""; document.body.style.setProperty("--z", f > 1.01 ? f : 1);
+  const B = document.body.classList;
+  B.toggle("a-hc", setting("set_a11y_kontrast") === "Ja"); B.toggle("a-fett", setting("set_a11y_fett") === "Ja");
+  B.toggle("a-rm", setting("set_a11y_bewegung") === "Ja"); B.toggle("a-lnk", setting("set_a11y_links") === "Ja"); B.toggle("a-nofer", setting("set_a11y_ferien") === "Ausblenden");
+}
+function a11yHtml() {
+  return `<div class="a11yh"><h4 class="fsub" style="margin-top:12px">VoiceOver und iPhone-Bedienungshilfen</h4>
+    <p class="note" style="margin:0 0 6px">VoiceOver, Zoom, Farbfilter usw. sind Einstellungen des iPhones. Eine Web-App darf sie aus Sicherheitsgründen weder ein- noch ausschalten. So geht es am iPhone:</p>
+    <ul class="note" style="margin:0 0 6px;padding-left:18px">
+      <li><b>VoiceOver an/aus:</b> Einstellungen → Bedienungshilfen → VoiceOver. Schneller: dreimal die Seitentaste drücken, wenn unter Bedienungshilfen → Kurzbefehl „VoiceOver“ gewählt ist. Oder Siri: „VoiceOver ein“.</li>
+      <li><b>Mit VoiceOver bedienen:</b> einmal tippen = vorlesen, doppelt tippen = auslösen, mit drei Fingern wischen = blättern.</li>
+      <li><b>Größere Schrift fürs ganze iPhone:</b> Bedienungshilfen → Anzeige & Textgröße → Größerer Text. Die App übernimmt das, wenn oben „Automatisch“ gewählt ist.</li>
+      <li><b>Kontrast erhöhen / Farbfilter:</b> Bedienungshilfen → Anzeige & Textgröße.</li>
+      <li><b>Zoom:</b> In der App mit zwei Fingern vergrößern, oder Bedienungshilfen → Zoom.</li></ul>
+    <p class="note" style="margin:0">Die Schalter oben gelten nur für diese App und dieses Konto.</p></div>`;
+}
+a11yAnwenden();
 // 1.98: Rahmen um „heute“ wandert mit – auch wenn die App über Mitternacht offen bleibt oder aus dem Hintergrund zurückkommt
 let heuteKey = isoD(new Date());
 const heuteCheck = () => { const k = isoD(new Date()); if (k !== heuteKey) { heuteKey = k; memo.clear(); render(); } };
