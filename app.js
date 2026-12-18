@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.14";
-const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · Übertrag Vorjahr";
+const APP_VERSION = "Version 2.15";
+const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · Schulferien";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -629,6 +629,24 @@ async function connectDb() {
 // ---------- Schulferien (dezent im Monat, Schalter set_ferien) – Stand KMK/Länder, ohne Gewähr
 // Schuljahr ab Herbst Y: Datum mit Monat ≥ 8 = Jahr Y, sonst Y+1; Sommerferien immer Y+1
 const FERIEN_ROH = {
+  2025: { // Schuljahr 2025/26 (KMK, Stand 2025) – vorher fehlte es: Januar bis September 2026 hatten keine Ferien
+    BW: "H 27.10-30.10, 31.10; W 22.12-05.01; O 30.03-11.04; P 26.05-05.06; S 30.07-12.09",
+    BY: "H 03.11-07.11; W 22.12-05.01; Wi 16.02-20.02; O 30.03-10.04; P 26.05-05.06; S 03.08-14.09",
+    BE: "H 20.10-01.11; W 22.12-02.01; Wi 02.02-07.02; O 30.03-10.04; P 15.05, 26.05; S 09.07-22.08",
+    BB: "H 20.10-01.11; W 22.12-02.01; Wi 02.02-07.02; O 30.03-10.04; P 26.05; S 09.07-22.08",
+    HB: "H 13.10-25.10; W 22.12-05.01; Wi 02.02-03.02; O 23.03-07.04; P 15.05, 26.05; S 02.07-12.08",
+    HH: "H 20.10-31.10; W 17.12-02.01; Wi 30.01; O 02.03-13.03; P 11.05-15.05; S 09.07-19.08",
+    HE: "H 06.10-18.10; W 22.12-10.01; O 30.03-10.04; S 29.06-07.08",
+    MV: "H 02.10, 20.10-24.10, 03.11; W 20.12-03.01; Wi 09.02-20.02; O 30.03-08.04; P 15.05, 22.05-26.05; S 13.07-22.08",
+    NI: "H 13.10-25.10; W 22.12-05.01; Wi 02.02-03.02; O 23.03-07.04; P 15.05, 26.05; S 02.07-12.08",
+    NW: "H 13.10-25.10; W 22.12-06.01; O 30.03-11.04; P 26.05; S 20.07-01.09",
+    RP: "H 13.10-24.10; W 22.12-07.01; O 30.03-10.04; S 29.06-07.08",
+    SL: "H 13.10-24.10; W 22.12-02.01; Wi 16.02-20.02; O 07.04-17.04; S 29.06-07.08",
+    SN: "H 06.10-18.10; W 22.12-02.01; Wi 09.02-21.02; O 03.04-10.04; P 15.05; S 04.07-14.08",
+    ST: "H 13.10-25.10; W 22.12-05.01; Wi 31.01-06.02; O 30.03-04.04; P 26.05-29.05; S 04.07-14.08",
+    SH: "H 20.10-30.10; W 19.12-06.01; O 26.03-10.04; P 15.05; S 04.07-15.08",
+    TH: "H 06.10-18.10; W 22.12-03.01; Wi 16.02-21.02; O 07.04-17.04; P 15.05; S 04.07-14.08"
+  },
   2026: {
     BW: "H 26.10-31.10; W 23.12-09.01; O 25.03, 30.03-03.04; P 18.05-29.05; S 29.07-11.09",
     BY: "H 02.11-06.11; W 24.12-08.01; Wi 08.02-12.02; O 22.03-02.04; P 18.05-28.05; S 02.08-13.09",
@@ -664,6 +682,24 @@ const FERIEN_ROH = {
     ST: "H 18.10-23.10; W 20.12-31.12; Wi 07.02-12.02; O 10.04-22.04; P 03.06-10.06; S 22.07-01.09",
     SH: "H 11.10-23.10; W 23.12-08.01; Wi 31.01; O 03.04-15.04; P 26.05; S 24.06-04.08",
     TH: "H 09.10-23.10; W 23.12-31.12; Wi 07.02-12.02; O 03.04-15.04; P 26.05; S 22.07-01.09"
+  },
+  2028: { // Schuljahr 2028/29 (KMK, Stand 09.10.2025)
+    BW: "H 30.10-03.11; W 23.12-05.01; O 26.03-07.04; P 22.05-01.06; S 26.07-08.09",
+    BY: "H 30.10-03.11; W 23.12-05.01; Wi 12.02-16.02; O 26.03-06.04; P 22.05-01.06; S 30.07-10.09",
+    BE: "H 02.10-14.10; W 22.12-02.01; Wi 29.01-03.02; O 09.03, 26.03-06.04; P 30.04, 11.05, 22.05-25.05; S 01.07-11.08",
+    BB: "H 02.10-14.10; W 22.12-02.01; Wi 29.01-03.02; O 26.03-06.04; P 22.05; S 28.06-11.08",
+    HB: "H 02.10, 23.10-04.11; W 27.12-06.01; Wi 01.02-02.02; O 19.03-03.04; P 30.04, 11.05, 22.05; S 19.07-29.08",
+    HH: "H 02.10-13.10, 30.10; W 18.12-29.12; Wi 02.02; O 05.03-16.03; P 11.05-18.05; S 02.07-10.08",
+    HE: "H 09.10-20.10; W 27.12-12.01; O 29.03-13.04; S 16.07-24.08",
+    MV: "H 02.10, 23.10-28.10, 30.10; W 22.12-02.01; Wi 05.02-16.02; O 09.03, 28.03-06.04; P 30.04, 11.05, 18.05-22.05; S 18.06-28.07",
+    NI: "H 02.10, 23.10-04.11; W 27.12-06.01; Wi 01.02-02.02; O 19.03-03.04; P 30.04, 11.05, 22.05; S 19.07-29.08",
+    NW: "H 23.10-04.11; W 21.12-05.01; O 26.03-07.04; P 22.05; S 02.07-14.08",
+    RP: "H 09.10-20.10; W 21.12-08.01; O 26.03-06.04; S 16.07-24.08",
+    SL: "H 09.10-20.10; W 20.12-02.01; Wi 12.02-16.02; O 26.03-06.04; P 22.05-25.05; S 16.07-24.08",
+    SN: "H 23.10-03.11; W 23.12-03.01; Wi 05.02-16.02; O 29.03-06.04; P 11.05, 19.05-22.05; S 21.07-31.08",
+    ST: "H 02.10, 30.10-03.11; W 21.12-02.01; Wi 05.02-10.02; O 26.03-31.03; P 30.04, 11.05-25.05; S 21.07-31.08",
+    SH: "H 16.10-30.10; W 21.12-05.01; O 23.03-06.04; P 11.05; S 23.06-03.08",
+    TH: "H 23.10-03.11; W 23.12-05.01; Wi 12.02-17.02; O 26.03-07.04; P 11.05; S 21.07-31.08"
   }
 };
 const FERIEN_NAME = {H: "Herbstferien", W: "Weihnachtsferien", Wi: "Winterferien", O: "Osterferien", P: "Pfingstferien", S: "Sommerferien"};
@@ -3690,6 +3726,7 @@ const ANLEITUNG = [
 document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.15", "18.12.2026", ["Schulferien geprüft (KMK): Januar bis September 2026 fehlten ganz (Winter-, Oster-, Pfingst- und Sommerferien 2026) – jetzt drin. Neu auch das Schuljahr 2028/29.", "Schuljahre 2026/27 und 2027/28 stimmen mit der KMK überein, z. B. Rheinland-Pfalz Weihnachtsferien 23.12.2026–08.01.2027."]],
   ["2.14", "18.12.2026", ["Neu: 🔄 „Übertrag Vorjahr“ – alle Stände vom 31.12. in einem Fenster eintragen: Überstunden, Resturlaub, Zusatzurlaub, Nachtstunden (Zulage und Zusatzurlaub) und F-Tage.", "Zu finden ganz oben unter ⚙︎ → Dienst, in „Konten“ und im Dezember/Januar bei den Hinweisen. Leer lassen = die App rechnet selbst aus dem Vorjahr."]],
   ["2.13", "18.12.2026", ["Neu: ⚙︎ → Barrierefrei → 🎨 Aussehen – Farbbalken für Akzent- und Hauptfarbe, Ecken rund/leicht/eckig, Schrift dünn/normal/fett und Schriftart (Schmal, Serifen, Rund). Textfarben bleiben immer gut lesbar.", "Alte Verweise auf eine frühere Vorlage aus den Einstellungen entfernt."]],
   ["2.12", "18.12.2026", ["DuZ und alle Beträge werden kaufmännisch gerundet (ab 0,5 Cent aufwärts). 7,5 Std. × 3,15 € = 23,63 € – wie auf der Bezügemitteilung, der 1 Cent fehlt nicht mehr.", "DuZ je Lohnart (Sonntag/Feiertag, Samstag, Nacht) gerundet und dann zusammengezählt, wie die Bezügestelle rechnet.", "Monatsabrechnung (Gehalt + Zulagen): die DuZ kommt einen Monat später – die Februar-Abrechnung enthält die DuZ aus Januar. Umstellbar unter ⚙︎ Einkommen → „DuZ in der Monatsabrechnung“.", "„Länger gemacht“ jetzt in 0,25-Std.-Schritten.", "Beim Start springt die App zum heutigen Tag."]],
