@@ -18,9 +18,12 @@ function zeit(v){ // "7:30", "07:30", "7.30", "730", "7" -> Stunden
   m=s.match(/^(\d{1,2})(\d{2})$/); if(m) return Number(m[1])+Number(m[2])/60;
   m=s.match(/^(\d{1,2})$/); if(m) return Number(m[1]);
   return NaN; }
-function fmt(x){ if(!x) return ""; return x.toFixed(2).replace(".",","); }
-function fmtS(x){ if(Math.abs(x)<0.005) return "0,00"; return (x>0?"+":"")+x.toFixed(2).replace(".",","); }
-function eur(x){ if(!x) return ""; return x.toFixed(2).replace(".",","); }
+// Kaufmännisch auf 2 Stellen runden (ab 0,5 aufwärts). Der kleine Zuschlag gleicht Gleitkomma-Fehler aus
+// (7,5 × 3,15 ergibt im Rechner 23,62499999… und würde sonst auf 23,62 statt 23,63 abgerundet).
+function r2(x){ x=Number(x)||0; var a=Math.floor(Math.abs(x)*100+0.5+1e-7)/100; return x<0?-a:a; }
+function fmt(x){ if(!x) return ""; return r2(x).toFixed(2).replace(".",","); }
+function fmtS(x){ if(Math.abs(x)<0.005) return "0,00"; return (x>0?"+":"")+r2(x).toFixed(2).replace(".",","); }
+function eur(x){ if(!x) return ""; return r2(x).toFixed(2).replace(".",","); }
 function ov(s,e,a,b){ return Math.max(0,Math.min(e,b)-Math.max(s,a)); }
 
 // ---------- Feiertage
@@ -124,7 +127,7 @@ function rechneTag(d, inp, set){
     var tgStd=hatZeit?brutto+plus:(set.tgOhne?soll+plus:0);
     if(Math.round((tgStd-set.ruest)*1e4)/1e4>set.tgMin) tg=set.tgSatz;
   }
-  return {netto:netto,soll:soll,ist:ist,saldo:ist-soll,nacht:nacht,n06:n06,duzStd:sf+sa+nd,duz:duz,tg:tg,hatZeit:hatZeit,
+  return {netto:netto,soll:soll,ist:ist,saldo:ist-soll,nacht:nacht,n06:n06,duzStd:sf+sa+nd,sf:sf,sa:sa,nd:nd,duz:duz,tg:tg,hatZeit:hatZeit,
           pause:pauseStd,we:(brutto>0&&weStd*2>brutto)?1:0,
           starts:schichten.map(function(x){return x[0];})};
 }
@@ -159,13 +162,13 @@ function einstellungen(get){
           paare:g("set_paare"), wzMin:g("set_wzmin"), wzMax:g("set_wzmax"), dwzNacht:g("set_dwznacht"), dwzUeb:g("set_dwzueb"),
           pauseAnr:ja("set_pauseanr"), pauseNacht:g("set_pausenacht"), zuNacht:g("set_zunacht"), zuMax:g("set_zumax")};
 }
-function f1(x){ return (Math.round(x*100)/100).toFixed(2).replace(".",","); }
+function f1(x){ return r2(x).toFixed(2).replace(".",","); }
 
 // get(name) -> Wert, put(name, wert), style(zeile, art) mit art wt|sa|so|ft|aus
 function rechneAlles(get, put, style){
   var set=einstellungen(get);
   var tage=new Date(set.jahr,set.monat,0).getDate();
-  var S={soll:0,ist:0,nacht:0,n06:0,duzStd:0,duz:0,tg:0,tgTage:0,pause:0,we:0,starts:[],
+  var S={soll:0,ist:0,nacht:0,n06:0,duzStd:0,sfStd:0,saStd:0,ndStd:0,duz:0,tg:0,tgTage:0,pause:0,we:0,starts:[],
          urlaub:0,krank:0,da:0,f:0,termin:{"Sport":0,"Schießen":0,"Schießtest":0,"Einsatztraining":0},tage:tage,set:set};
   put("titel","Arbeitszeit "+MONATE_ANZ[set.monat-1]+" "+set.jahr);
   for(var t=1;t<=31;t++){
@@ -190,7 +193,7 @@ function rechneAlles(get, put, style){
     put(p+"nacht",fmt(r.nacht));
     put(p+"duz",eur(r.duz));
     put(p+"tg",eur(r.tg));
-    S.soll+=r.soll; S.ist+=r.ist; S.nacht+=r.nacht; S.n06+=r.n06; S.duzStd+=r.duzStd; S.duz+=r.duz;
+    S.soll+=r.soll; S.ist+=r.ist; S.nacht+=r.nacht; S.n06+=r.n06; S.duzStd+=r.duzStd; S.sfStd+=r.sf||0; S.saStd+=r.sa||0; S.ndStd+=r.nd||0;
     S.tg+=r.tg; if(r.tg>0) S.tgTage++; S.pause+=r.pause; S.we+=r.we; S.starts=S.starts.concat(r.starts);
     if(art==="Urlaub") S.urlaub++; else if(art==="Krank") S.krank++; else if(art==="DA") S.da++; else if(art==="F") S.f++;
     var tm=String(get(p+"termin")||""); if(S.termin[tm]!==undefined) S.termin[tm]++;
@@ -201,12 +204,14 @@ function rechneAlles(get, put, style){
   S.pauseAnr=(set.pauseAnr&&wechsel&&S.nacht>=set.pauseNacht)?S.pause:0;
   S.ist+=S.pauseAnr;
   S.saldo=S.ist-S.soll;
+  // DuZ wie in der Bezügemitteilung: je Lohnart Stunden × Satz, kaufmännisch gerundet, dann zusammengezählt
+  S.duz=r2(S.sfStd*set.sf)+r2(S.saStd*set.sa)+r2(S.ndStd*set.nacht);
   if(S.duzStd<=set.duzMin) S.duz=0; // DuZ erst ab mehr als 5 Std. im Monat
   S.ok=wechsel&&S.nacht>=set.dwzNacht;
   S.dwz=0; S.nUeb=0;
   if(set.dwzAn){
     var basis=set.nVor+(S.ok?S.nacht:0), bezahlt=Math.min(basis,set.dwzSatz>0?set.dwzMax/set.dwzSatz:0);
-    S.dwz=bezahlt*set.dwzSatz+(S.ok?S.n06*set.dwzErh+(S.we>=3?set.dwzZus:0):0);
+    S.dwz=r2(bezahlt*set.dwzSatz)+(S.ok?r2(S.n06*set.dwzErh)+(S.we>=3?set.dwzZus:0):0);
     S.nUeb=Math.min(set.dwzUeb,basis-bezahlt);
   }
   S.zuHalb=wechsel?((set.zuVor+S.nacht>=set.zuNacht)?1:0):0;
