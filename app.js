@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.12";
-const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · DuZ-Rundung";
+const APP_VERSION = "Version 2.13";
+const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · Übertrag Vorjahr";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -792,7 +792,7 @@ function hinweise(Y, vj) {
   const fb = fBilanz(cur.y, cur.m); if (fb > 0) L.push(`<b>F-Tage:</b> ${fText(fb)} (Wochenend-/Feiertagsdienste ohne F-Tag).`);
   { const A = satzAbweichung(); if (A.length) L.push(`<b>Zulagensätze prüfen:</b> ${A.map(([k, l, ist, soll]) => `${esc(l)} steht auf ${esc(ist)} €, amtlich ${esc(soll)} €`).join("; ")} (Stand ${SAETZE_STAND}). <button class="lnk" data-satzfix>Amtliche Sätze übernehmen</button>`); }
   zuFortschritt(cur.y, cur.m).forEach(x => L.push(x));
-  if (cur.m === 12 || cur.m === 1) { const J = cur.m === 12 ? cur.y + 1 : cur.y; L.push(`<b>Jahreswechsel:</b> <button class="lnk" data-jw="${J}">Überträge von ${J - 1} nach ${J} prüfen ›</button>`); }
+  if (cur.m === 12 || cur.m === 1) { const J = cur.m === 12 ? cur.y + 1 : cur.y; L.push(`<b>Jahreswechsel:</b> <button class="lnk" data-jw="${J}">Übertrag Vorjahr ${J - 1} → ${J} eintragen / prüfen ›</button>`); }
   if (vj > 0 && cur.m >= 9) L.push(`<b>Urlaub:</b> ${tg(vj)} aus ${cur.y - 1} noch nicht genommen – verfällt am 31.12.${cur.y} (§ 7 EUrlV).`);
   return L;
 }
@@ -1314,7 +1314,7 @@ function fillKont() {
   const det = (t, inner) => `<details><summary>${t} ›</summary>${inner}</details>`;
   const leer = `<p class="note" style="margin:4px 0">Leer lassen = automatisch. Nur eintragen, wenn du einen Stand von Hand vorgeben willst (z. B. beim Einstieg oder zum Angleichen an die Dienststelle).</p>`;
   const ueWarn = S.ueber > S.set.warn;
-  let h = leer.replace('style="margin:4px 0"', 'style="margin:0 0 8px"').replace("Leer lassen = automatisch.", "„Stand ändern“: leer lassen = automatisch.") + `<button class="btn small" data-jwo="${m === 12 ? y + 1 : y}" style="width:100%;margin:0 0 10px">🔄 Jahreswechsel ${m === 12 ? y : y - 1} → ${m === 12 ? y + 1 : y} prüfen</button><div class="kt">
+  let h = leer.replace('style="margin:4px 0"', 'style="margin:0 0 8px"').replace("Leer lassen = automatisch.", "„Stand ändern“: leer lassen = automatisch.") + `<button class="btn small" data-jwo="${m === 12 ? y + 1 : y}" style="width:100%;margin:0 0 10px">🔄 Übertrag Vorjahr ${m === 12 ? y : y - 1} → ${m === 12 ? y + 1 : y} eintragen / prüfen</button><div class="kt">
     <button class="a-ue" data-k="ue"><span class="lbl">Überstunden gesamt</span><b>${deS(S.ueber)}</b><small>Stand Ende ${MONATE_ANZ[m - 1]}</small></button>
     <button class="a-ur" data-k="ur"><span class="lbl">Resturlaub</span><b>${tg(K.ende)}</b><small>davon Zusatz ${nf(K.zuEnde)}</small></button>
     <button class="a-zu" data-k="zu"><span class="lbl">Zusatzurlaub erarbeitet ${y}</span><b>${nf(K.neu)} Tage</b><small>nehmbar ab ${y + 1}</small></button>
@@ -1476,6 +1476,8 @@ function fillSettings() {
     h += `<div class="pltab stab" role="tablist">${TABS.map(([k, l, , ic, lang]) => k === "anl" ? `<button role="tab" aria-selected="false" data-anl aria-label="${lang}"><i aria-hidden="true">${ic}</i>${l}</button>` : `<button role="tab" data-stab="${k}" class="${k === tab[0] ? "on" : ""}" aria-selected="${k === tab[0]}"${lang ? ` aria-label="${lang}"` : ""}><i aria-hidden="true">${ic}</i>${l}</button>`).join("")}</div>`;
     if (mE) h += tab[0] === "extra" ? mE[0] : mE[0].replace('<div class="set"', '<div hidden class="set"'); }
   const tabVon = id => (TABS.find(x => x[2].includes(id)) || TABS[0])[0];
+  if (tab[0] === "kern") { const J = new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear(); // ab Oktober schon das neue Jahr vorbereiten
+    h += `<button class="fold fcard" data-uvopen="${J}"><i aria-hidden="true">🔄</i><span>Übertrag Vorjahr<small>Alle Stände vom 31.12.${J - 1} auf einen Blick: Überstunden, Urlaub, Nachtstunden, F-Tage</small></span><b class="chev" aria-hidden="true">›</b></button>`; }
   TABS.flatMap(x => x[2]).map(id => FOLDS.find(f => f[0] === id)).filter(Boolean).forEach(([id, ic, t, hint, keys]) => { if (aus(id)) return;
     let b = "", inG = false;
     keys.forEach(k => { if (k[0] === "#") { b += (inG ? "</div>" : "") + `<div class="fg" data-fg="${esc(k.slice(1))}"><h4 class="fsub">${esc(k.slice(1))}</h4>`; inG = true; } else if (k === "@hz") b += hzHtml().replace('class="sec" id="hzSec"', 'id="hzSec" style="margin-top:14px"').replace(/<h3>/, '<h4 class="fsub">').replace("</h3>", "</h4>"); else if (k === "@sich") b += sich; else if (k === "@pv") b += pvHtml(); else if (k === "@a11y") b += a11yHtml(); else if (k === "@vorl") b += vorlHtml(); else if (k === "@onl") b += onlHtml(); else if (k === "@korr") b += `<div id="korrBox">${korrHtml()}</div>`; else if (ITEM[k]) b += zeile(ITEM[k]); }); if (inG) b += "</div>";
@@ -2004,30 +2006,47 @@ function zuFortschritt(y, m) {
   return L;
 }
 // 1.79: Jahreswechsel-Check – was wird von J−1 nach J übernommen? Von Hand eingetragene Werte haben immer Vorrang.
-function jwOeffnen(J) {
-  memo.clear(); const yi = yearIn(J), man = state.years[J] || {}, vjDa = yearHasData(J - 1);
+// 2.13: daraus ist der Schnellzugriff „Übertrag Vorjahr“ geworden: alle Überträge in EINEM Fenster direkt eintragen
+// (Überstunden, Resturlaub, Zusatzurlaub, Nachtstunden für Zulage und Zusatzurlaub, F-Tage). Leer = automatisch aus dem Vorjahr.
+let uvJ = 0, uvLeeren = false;
+function jwOeffnen(J, halten) {
+  uvJ = J; if (!halten) uvLeeren = false;
+  memo.clear(); const yi = yearIn(J), man = state.years[J] || {}, vjDa = yearHasData(J - 1), top = halten ? $("ampL").scrollTop : 0;
   const MK = {ue: "ue", rest: "urlaub", zuvj: "zurest", nvor: "nvor", zu1: "zuvor", zu2: "zp2"};
   const handMon = k => { const ck = MK[k]; if (!ck) return 0; for (let m = 1; m <= 12; m++) { const c = (state.months[mkey(J, m)] || {}).carry || {}; if (isSet(c[ck])) return m; } return 0; };
-  const R = [["ue", "Überstunden", "Std.", deS], ["rest", "Resturlaub (Erholungsurlaub)", "Tage", nf], ["zuvj", "Zusatzurlaub aus dem Vorjahr", "Tage", nf], 
-    ["zu1", "Zusatzurlaub-Nachtstd. Abs. 1", "Std.", de], ["zu2", "Zusatzurlaub-Nachtstd. Abs. 2", "Std.", de], ["nvor", "Nachtstd.-Übertrag (Zulage)", "Std.", de]];
-  let warn = 0, H = `<p class="note" style="margin:0 0 8px">So startet ${J}. Werte, die du von Hand eingetragen hast, gelten immer vor den berechneten.</p>`;
-  if (!vjDa) H += `<p class="note" style="margin:0 0 8px">Für ${J - 1} sind keine Tage in der App. Das ist normal, wenn du gerade erst anfängst. Ohne eigenen Eintrag rechnet die App hier mit 0. Trag deine Stände von der Dienststelle unter „Konten“ ein (Januar ${J} oder der Monat, in dem du einsteigst).</p>`;
-  R.forEach(([k, l, u, f]) => {
-    const hand = isSet(man[k]), wert = yi[k] || 0, auto = yi.auto[k] || 0, hm = handMon(k); let st, cls = "";
-    if (hand && yi.src && Math.abs(auto - wert) > 0.005) { st = `✎ von Hand · berechnet wären ${f(auto)} ${u} – dein Wert gilt`; cls = "w"; warn++; }
-    else if (hand) st = "✎ von Hand eingetragen";
-    else if (hm) st = `✎ Stand von Hand ab ${MONATE_ANZ[hm - 1]} ${J} – gilt dort`;
-    else if (yi.src) st = `✓ aus ${J - 1} berechnet`;
-    else { st = `– kein ${J - 1} in der App, 0 angenommen`; cls = "o"; }
-    H += `<div class="jwr ${cls}"><div class="zrow"><span>${l}</span><b>${f(wert)} ${u}</b></div><small>${st}</small></div>`; });
+  const G = [["Stunden", [["ue", "Überstunden", "Std.", deS, "Stand am 31.12." + (J - 1) + " · Minus mit − davor"]]],
+    ["Urlaub", [["rest", "Resturlaub (Erholungsurlaub)", "Tage", nf, "ohne Zusatzurlaub · verfällt am 31.12." + J], ["zuvj", "Zusatzurlaub aus " + (J - 1), "Tage", nf, "§ 12 EUrlV, in " + (J - 1) + " erarbeitet, ab 1.1." + J + " nehmbar"]]],
+    ["Nachtstunden", [["nvor", "Nachtstd.-Übertrag (Zulage wechs. Zeiten)", "Std.", de, "Spalte „Übertrag Nachtstd.“ im Dezember"], ["zu1", "Zusatzurlaub-Nachtstd. Abs. 1", "Std.", de, "„ZU Übertrag Abs. 1“ im Dezember"], ["zu2", "Zusatzurlaub-Nachtstd. Abs. 2", "Std.", de, "„Übertrag Abs. 2 ins Folgejahr“"]]],
+    ["F-Tage", [["fvj", "F-Tage offen", "Tage", nf, "Wochenend-/Feiertagsdienste ohne F-Tag · Minus = zu viel genommen"]]]];
+  let warn = 0, H = `<div class="row" style="align-items:center;margin:0 0 6px"><button class="btn small" data-uvj="${J - 1}" aria-label="Jahr davor">‹</button><b style="flex:1;text-align:center">31.12.${J - 1} → 1.1.${J}</b><button class="btn small" data-uvj="${J + 1}" aria-label="Jahr danach">›</button></div>`;
+  H += `<p class="note" style="margin:0 0 6px">Trag hier deine Stände vom 31.12.${J - 1} ein, zum Beispiel von der Dienststelle. <b>Leer lassen = die App rechnet selbst</b>${vjDa ? " aus " + (J - 1) : ""}. Was du einträgst, gilt immer vor dem Berechneten.</p>`;
+  if (!vjDa) H += `<p class="note" style="margin:0 0 6px">Für ${J - 1} sind keine Tage in der App. Ohne Eintrag rechnet die App mit 0.</p>`;
+  G.forEach(([gl, R]) => { H += `<h4 style="margin:12px 0 2px;font-size:14px;color:var(--navy2)">${gl}</h4>`;
+    R.forEach(([k, l, u, f, hilfe]) => {
+      const hand = isSet(man[k]), auto = yi.auto[k] || 0, hm = handMon(k); let st, cls = "";
+      if (hand && yi.src && Math.abs(auto - num(man[k])) > 0.005) { st = `✎ dein Wert gilt · berechnet wären ${f(auto)} ${u}`; cls = "w"; warn++; }
+      else if (hand) st = "✎ von dir eingetragen";
+      else if (hm) st = `✎ Stand von Hand ab ${MONATE_ANZ[hm - 1]} ${J} (Konten) – gilt dort`;
+      else if (yi.src) st = `✓ automatisch aus ${J - 1}: ${f(auto)} ${u}`;
+      else { st = `– leer, zählt als 0`; cls = "o"; }
+      H += `<div class="jwr ${cls}"><div class="set" style="border:0;padding:2px 0"><div class="lt">${l} (${u})<small>${esc(hilfe)}</small></div><input inputmode="decimal" data-uv="${k}" value="${esc(hand ? man[k] : "")}" placeholder="${esc(f(auto))}" aria-label="${esc(l)} in ${u}"></div><small>${st}</small></div>`; }); });
   if (vjDa) { const leer = []; let erst = 0, letzt = 0; for (let m = 1; m <= 12; m++) if (hasData(state.months[mkey(J - 1, m)])) { if (!erst) erst = m; letzt = m; }
     for (let m = erst; m <= letzt; m++) if (!hasData(state.months[mkey(J - 1, m)])) leer.push(MONATE_ANZ[m - 1]);
-    if (leer.length) { H += `<p class="note warn" style="margin:8px 0 0">In ${J - 1} ohne Einträge: ${esc(leer.join(", "))}. Fehlen dort Tage, stimmen die Überträge nicht.</p>`; warn++; }
-    if (letzt && letzt < 12 && !(state.years[J] && Object.keys(state.years[J]).some(k => isSet(state.years[J][k])))) H += `<p class="note" style="margin:8px 0 0">${J - 1} ist nur bis ${MONATE_ANZ[letzt - 1]} eingetragen. Die restlichen Monate zählen mit dem Soll, aber ohne Dienst. Prüfe das vor dem Jahreswechsel.</p>`; }
-  if ((yi.rest || 0) > 0) H += `<p class="note" style="margin:8px 0 0">Resturlaub aus ${J - 1} verfällt am 31.12.${J} (§ 7 EUrlV).</p>`;
-  H += `<button class="btn small" data-jwk="${J}" style="width:100%;margin-top:10px">Werte ändern (Konten, Januar ${J}) ›</button>`;
-  $("ampT").textContent = "Jahreswechsel " + (J - 1) + " → " + J + (warn ? " · bitte prüfen" : ""); $("ampL").innerHTML = H; $("ampDlg").classList.add("open"); $("ampL").scrollTop = 0;
+    if (leer.length) { H += `<p class="note warn" style="margin:8px 0 0">In ${J - 1} ohne Einträge: ${esc(leer.join(", "))}. Fehlen dort Tage, stimmen die automatischen Werte nicht.</p>`; warn++; }
+    if (letzt && letzt < 12 && !Object.keys(man).some(k => k !== "t" && isSet(man[k]))) H += `<p class="note" style="margin:8px 0 0">${J - 1} ist nur bis ${MONATE_ANZ[letzt - 1]} eingetragen. Die restlichen Monate zählen mit dem Soll, aber ohne Dienst. Am besten oben deine Stände eintragen.</p>`; }
+  const eigene = G.flatMap(g => g[1]).some(([k]) => isSet(man[k]));
+  if (eigene) H += `<button class="btn ghost small" data-uvclr style="width:100%;margin-top:10px">${uvLeeren ? "Wirklich alle eigenen Werte löschen? Nochmal tippen" : "Eigene Werte löschen (wieder automatisch)"}</button>`;
+  H += `<button class="btn small" data-jwk="${J}" style="width:100%;margin-top:8px">Konten ${J} ansehen ›</button>`;
+  $("ampT").textContent = "🔄 Übertrag Vorjahr" + (warn ? " · bitte prüfen" : ""); $("ampL").innerHTML = H; $("ampDlg").classList.add("open"); $("ampL").scrollTop = top;
 }
+$("ampL").addEventListener("change", e => { const i = e.target.closest("[data-uv]"); if (!i || !uvJ) return;
+  const o = state.years[uvJ] = state.years[uvJ] || {}; o[i.dataset.uv] = i.value.trim(); o.t = Date.now(); persist("y-" + uvJ); memo.clear(); jwOeffnen(uvJ, true); render(); uvNachher(); });
+$("ampL").addEventListener("click", e => {
+  const j = e.target.closest("[data-uvj]"); if (j) { jwOeffnen(+j.dataset.uvj); return; }
+  if (e.target.closest("[data-uvclr]")) { if (!uvLeeren) { uvLeeren = true; jwOeffnen(uvJ, true); return; }
+    const o = state.years[uvJ] = state.years[uvJ] || {}; ["ue", "nvor", "zu1", "zu2", "rest", "zuvj", "fvj"].forEach(k => o[k] = ""); o.t = Date.now(); persist("y-" + uvJ); uvLeeren = false; memo.clear(); jwOeffnen(uvJ, true); render(); uvNachher(); toast("Überträge wieder automatisch"); } });
+function uvNachher() { try { if ($("kontS").classList.contains("open")) fillKont(); if ($("yearS").classList.contains("open")) fillYear(); } catch (e) {} }
+$("ampOk").addEventListener("click", () => { uvJ = 0; });
 $("ampL").addEventListener("click", e => { const b = e.target.closest("[data-jwk]"); if (!b) return; $("ampDlg").classList.remove("open"); openKont(+b.dataset.jwk, 1); });
 function ampOeffnen(w) {
   const y = cur.y, m = cur.m, Mn = MONATE_ANZ[m - 1], zr = (l, v, c) => `<div class="zrow${c ? " " + c : ""}"><span>${l}</span><b>${v}</b></div>`, h4 = t => `<h4 style="margin:12px 0 4px;font-size:14px;color:var(--navy2)">${t}</h4>`;
@@ -3670,6 +3689,7 @@ const ANLEITUNG = [
 document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.13", "18.12.2026", ["Neu: 🔄 „Übertrag Vorjahr“ – alle Stände vom 31.12. in einem Fenster eintragen: Überstunden, Resturlaub, Zusatzurlaub, Nachtstunden (Zulage und Zusatzurlaub) und F-Tage.", "Zu finden ganz oben unter ⚙︎ → Dienst, in „Konten“ und im Dezember/Januar bei den Hinweisen. Leer lassen = die App rechnet selbst aus dem Vorjahr."]],
   ["2.12", "18.12.2026", ["DuZ und alle Beträge werden kaufmännisch gerundet (ab 0,5 Cent aufwärts). 7,5 Std. × 3,15 € = 23,63 € – wie auf der Bezügemitteilung, der 1 Cent fehlt nicht mehr.", "DuZ je Lohnart (Sonntag/Feiertag, Samstag, Nacht) gerundet und dann zusammengezählt, wie die Bezügestelle rechnet.", "Monatsabrechnung (Gehalt + Zulagen): die DuZ kommt einen Monat später – die Februar-Abrechnung enthält die DuZ aus Januar. Umstellbar unter ⚙︎ Einkommen → „DuZ in der Monatsabrechnung“.", "„Länger gemacht“ jetzt in 0,25-Std.-Schritten.", "Beim Start springt die App zum heutigen Tag."]],
   ["2.11", "14.12.2026", ["Felder, deren Inhalt nicht passt, nehmen automatisch die ganze Breite – nichts mehr abgeschnitten.", "Startseite: Kartenbeschriftungen brechen um statt mit … zu enden."]],
   ["2.10", "14.12.2026", ["⚙︎ Einstellungen: oben neuer Reiter 📖 Anleitung – ein Tipp öffnet sie direkt.", "Sicherung ist jetzt eine Karte im Reiter 🧩 Extras, „Was ist neu?“ ebenfalls dort ganz unten.", "„Barrierefrei“ bricht im Reiter nicht mehr mitten im Wort um."]],
@@ -3700,6 +3720,7 @@ function wnZeigen(ab) {
 }
 $("wnOk").onclick = () => { $("wnDlg").classList.remove("open"); try { localStorage.setItem(WN_KEY, APP_VERSION.replace(/^Version\s*/, "")); } catch (e) {} };
 document.addEventListener("click", e => { if (e.target.closest("[data-wasneu]")) { e.preventDefault(); wnZeigen(null); } });
+document.addEventListener("click", e => { const b = e.target.closest("[data-uvopen]"); if (b) { e.preventDefault(); jwOeffnen(+b.dataset.uvopen || new Date().getFullYear()); } });
 setTimeout(() => {
   let alt = null; try { alt = localStorage.getItem(WN_KEY); } catch (e) {}
   const jetzt = APP_VERSION.replace(/^Version\s*/, "");
