@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.15";
-const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · Schulferien";
+const APP_VERSION = "Version 2.16";
+const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · Schulfrei";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -1037,9 +1037,10 @@ function fillDay(keepInputs) {
   $("dNext").disabled = t >= tage;
 }
 // ---------- Private Termine je Tag (nur Kalender/Liste, nie Arbeitszeit-PDFs)
-const PT_ARTEN = ["Arzt", "Familie", "Behörde", "Freizeit", "Sonstiges"], PT_ICON = {Arzt: "🩺", Familie: "👪", "Behörde": "🏛", Freizeit: "🎉", Sonstiges: "📌"};
+const PT_ARTEN = ["Arzt", "Familie", "Behörde", "Freizeit", "Schulfrei", "Sonstiges"], PT_ICON = {Arzt: "🩺", Familie: "👪", "Behörde": "🏛", Freizeit: "🎉", Schulfrei: "🏫", Sonstiges: "📌"};
+const PT_LABEL = {Schulfrei: "Beweglicher Ferientag / schulfrei"}; // 2.16: Thomas-Wunsch
 let ptArt = "Arzt";
-const ptText = x => [x.uz ? x.uz + (x.bis ? "–" + x.bis : "") : "", x.x || x.k].filter(Boolean).join(" ");
+const ptText = x => [x.uz ? x.uz + (x.bis ? "–" + x.bis : "") : "", x.x || PT_LABEL[x.k] || x.k].filter(Boolean).join(" ");
 
 // ---------- 1.93: PDF-Versand mit Erinnerung
 function pvVormonat(d) { d = d || new Date(); let y = d.getFullYear(), m = d.getMonth(); if (m < 1) { m = 12; y--; } return {y, m, key: y + "-" + pad2(m)}; }
@@ -1128,7 +1129,7 @@ $("ptHL").addEventListener("click", e => { const b = e.target.closest("[data-ptg
 function ptFuellen(d) {
   const L = Array.isArray(d.pt) ? d.pt : [];
   $("ptL").innerHTML = L.length ? L.map((x, i) => `<div class="zrow ptz"><span>${PT_ICON[x.k] || "📌"} <b>${esc(ptText(x))}</b>${x.x && x.k !== "Sonstiges" ? ` <small>${esc(x.k)}</small>` : ""}</span><button class="btn ghost small" data-ptdel="${i}" aria-label="Termin löschen">✕</button></div>`).join("") : `<p class="note" style="margin:0 0 6px">Noch kein privater Termin an diesem Tag.</p>`;
-  $("ptArt").innerHTML = PT_ARTEN.map(a => `<button class="ch${a === ptArt ? " on" : ""}" data-pta="${a}">${PT_ICON[a]} ${a}</button>`).join("");
+  $("ptArt").innerHTML = PT_ARTEN.map(a => `<button class="ch${a === ptArt ? " on" : ""}" data-pta="${a}">${PT_ICON[a]} ${PT_LABEL[a] || a}</button>`).join("");
 }
 $("ptArt").addEventListener("click", e => { const b = e.target.closest("[data-pta]"); if (!b) return; ptArt = b.dataset.pta; ptFuellen(dayRec(false)); });
 $("ptAdd").onclick = () => {
@@ -2405,7 +2406,7 @@ function icsText(von, bis, opt) { // von/bis: {y, m}
       const artOhne = opt.d && art && art !== "Dienst" && !abw && !(rec.b1 && rec.e1) && !(rec.b2 && rec.e2);
       if (!dienste.length && !abw && (tm || artOhne)) { const e = new Date(d); e.setDate(e.getDate() + 1);
         ev("t-" + dt(d), d, e, true, [artOhne ? artName(art) : "", tm || ""].filter(Boolean).join(" · "), rec.bem ? String(rec.bem) : ""); n++; }
-      if (opt.p && Array.isArray(rec.pt)) rec.pt.forEach((x, i) => { const b = hm(d, x.uz), sum = (x.x || x.k) + (x.x && x.k !== "Sonstiges" ? " (" + x.k + ")" : "");
+      if (opt.p && Array.isArray(rec.pt)) rec.pt.forEach((x, i) => { const b = hm(d, x.uz), sum = (x.x || PT_LABEL[x.k] || x.k) + (x.x && x.k !== "Sonstiges" ? " (" + x.k + ")" : "");
         if (b) { let e = hm(d, x.bis); if (!e || e <= b) { e = new Date(b); e.setHours(e.getHours() + 1); } ev("p-" + dt(d) + "-" + (i + 1), b, e, false, sum, ""); }
         else { const e = new Date(d); e.setDate(e.getDate() + 1); ev("p-" + dt(d) + "-" + (i + 1), d, e, true, sum, ""); } n++; });
     }
@@ -3726,6 +3727,7 @@ const ANLEITUNG = [
 document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.16", "18.12.2026", ["Private Termine: neue Art 🏫 „Beweglicher Ferientag / schulfrei“."]],
   ["2.15", "18.12.2026", ["Schulferien geprüft (KMK): Januar bis September 2026 fehlten ganz (Winter-, Oster-, Pfingst- und Sommerferien 2026) – jetzt drin. Neu auch das Schuljahr 2028/29.", "Schuljahre 2026/27 und 2027/28 stimmen mit der KMK überein, z. B. Rheinland-Pfalz Weihnachtsferien 23.12.2026–08.01.2027."]],
   ["2.14", "18.12.2026", ["Neu: 🔄 „Übertrag Vorjahr“ – alle Stände vom 31.12. in einem Fenster eintragen: Überstunden, Resturlaub, Zusatzurlaub, Nachtstunden (Zulage und Zusatzurlaub) und F-Tage.", "Zu finden ganz oben unter ⚙︎ → Dienst, in „Konten“ und im Dezember/Januar bei den Hinweisen. Leer lassen = die App rechnet selbst aus dem Vorjahr."]],
   ["2.13", "18.12.2026", ["Neu: ⚙︎ → Barrierefrei → 🎨 Aussehen – Farbbalken für Akzent- und Hauptfarbe, Ecken rund/leicht/eckig, Schrift dünn/normal/fett und Schriftart (Schmal, Serifen, Rund). Textfarben bleiben immer gut lesbar.", "Alte Verweise auf eine frühere Vorlage aus den Einstellungen entfernt."]],
