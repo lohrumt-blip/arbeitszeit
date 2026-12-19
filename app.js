@@ -9,8 +9,8 @@ const ARTEN = [["Dienst","Dienst"],["AD","AD"],["B","DaA (Dienst an Amtsstelle)"
 const TERMINE = [["","kein"],["Sport","Sport"],["Schießen","Schießen"],["Schießtest","Schießtest"],["Einsatztraining","ETR"]];
 const INPUTS = ["art","termin","b1","e1","b2","e2","pause","plus","bem","nman","iman","htz","hso","st","hu","vl"];
 const LS = "arbeitszeit.app.v1";
-const APP_VERSION = "Version 2.16";
-const APP_STAND = APP_VERSION + " · Stand 18.12.2026 · Schulfrei";
+const APP_VERSION = "Version 2.17";
+const APP_STAND = APP_VERSION + " · Stand 19.12.2026 · Private Termine";
 
 // ---------- Zustand
 let state = {settings: {}, settingsT: 0, months: {}, years: {}};
@@ -783,7 +783,7 @@ function render() {
     const ftN = out[p + "feiertag"] ? `<span class="ftn">${esc(out[p + "feiertag"])}</span>` : "";
     { const j = djTag(cur.y, cur.m, t); if (j) tags.push(`<span class="tag dj">🎉 ${j.n} Jahre im Dienst</span>`); const rz = ruhezeit(cur.y, cur.m, t); if (rz !== null) tags.push(`<span class="tag rz">⚠ Ruhezeit ${de(rz, 1)} Std.</span>`); }
     const spT = sportTags(cur.y, cur.m, t);
-    const ptT = Array.isArray(d.pt) ? d.pt.map(x => `<span class="ptl">${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}</span>`) : [];
+    const ptT = ptTag(cur.y, cur.m, t, d).map(x => `<span class="ptl">${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}${x.j ? " 🔁" : ""}</span>`);
     if (det[t] && det[t].hund) tags.push("Hund +" + de(det[t].hund));
     if (det[t] && det[t].hundUeb) tags.push("Hundeübung " + nf(det[t].hundUeb) + " Std.");
     if (det[t] && det[t].sport) tags.push("Sporttreff " + nf(det[t].sport) + " Std.");
@@ -1040,6 +1040,14 @@ function fillDay(keepInputs) {
 const PT_ARTEN = ["Arzt", "Familie", "Behörde", "Freizeit", "Schulfrei", "Sonstiges"], PT_ICON = {Arzt: "🩺", Familie: "👪", "Behörde": "🏛", Freizeit: "🎉", Schulfrei: "🏫", Sonstiges: "📌"};
 const PT_LABEL = {Schulfrei: "Beweglicher Ferientag / schulfrei"}; // 2.16: Thomas-Wunsch
 let ptArt = "Arzt";
+// 2.17: jährlich wiederkehrende private Termine (Feld j) erscheinen ab ihrem Jahr jedes Jahr am gleichen Tag
+function ptJaehrlich(y, m, t) {
+  const L = [];
+  Object.keys(state.months).forEach(k => { const [Y, M] = k.split("-").map(Number); if (M !== m || !(Y < y)) return;
+    const r = (state.months[k].days || {})[t]; if (r && Array.isArray(r.pt)) r.pt.forEach((x, i) => { if (x.j) L.push(Object.assign({}, x, {seit: Y, ref: Y + "-" + m + "-" + t + "-" + i})); }); });
+  return L;
+}
+function ptTag(y, m, t, d) { if (d === undefined) d = (monthData(y, m).days || {})[t]; return (d && Array.isArray(d.pt) ? d.pt : []).concat(ptJaehrlich(y, m, t)); }
 const ptText = x => [x.uz ? x.uz + (x.bis ? "–" + x.bis : "") : "", x.x || PT_LABEL[x.k] || x.k].filter(Boolean).join(" ");
 
 // ---------- 1.93: PDF-Versand mit Erinnerung
@@ -1114,31 +1122,51 @@ function pvHtml() {
 }
 $("setBody").addEventListener("click", async e => { const b = e.target.closest("[data-pvtest]"); if (!b) return; ladePdf().catch(() => {}); const v = pvVormonat();
   if (await pvSenden(v, b)) { state.settings._pvDone = v.key; state.settingsT = Date.now(); persist("settings"); if ($("pvBox")) $("pvBox").outerHTML = pvHtml(); render(); } });
-// Erinnerung: private Termine heute und in den nächsten 7 Tagen (Startseite)
+// Startseite: private Termine nur des angezeigten Monats (2.17, Thomas: Dezember-Termine nicht mehr im Januar).
+// Im laufenden Monat ab heute, in späteren Monaten alle, vergangene Monate zeigen nichts. Gelöscht wird nichts.
 function ptHinweis() {
   const el = $("ptHint"); if (!el) return;
-  const h0 = new Date(); h0.setHours(0, 0, 0, 0); const L = [];
-  for (let i = 0; i <= 7; i++) { const d = new Date(h0); d.setDate(d.getDate() + i); const r = (monthData(d.getFullYear(), d.getMonth() + 1).days || {})[d.getDate()];
-    if (r && Array.isArray(r.pt)) r.pt.forEach(x => L.push({d, i, x})); }
+  const h0 = new Date(); h0.setHours(0, 0, 0, 0); const L = [], tage = new Date(cur.y, cur.m, 0).getDate();
+  for (let t = 1; t <= tage; t++) { const d = new Date(cur.y, cur.m - 1, t); if (d < h0) continue; ptTag(cur.y, cur.m, t).forEach(x => L.push({d, i: Math.round((d - h0) / 864e5), x})); }
   if (!L.length) { el.hidden = true; return; }
   const wann = (d, i) => i === 0 ? "Heute" : i === 1 ? "Morgen" : kurzDat(d);
-  $("ptHL").innerHTML = L.slice(0, 5).map(({d, i, x}) => `<button class="zrow" data-ptgo="${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}"><span><b>${wann(d, i)}</b> ${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}</span><b class="chev">›</b></button>`).join("") + (L.length > 5 ? `<p class="note" style="margin:4px 0 0">und ${L.length - 5} weitere</p>` : "");
+  el.querySelector("h4").textContent = "📌 Private Termine im " + MONATE_ANZ[cur.m - 1];
+  $("ptHL").innerHTML = L.slice(0, 6).map(({d, i, x}) => `<button class="zrow" data-ptgo="${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}"><span><b>${wann(d, i)}</b> ${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}${x.j ? " 🔁" : ""}</span><b class="chev">›</b></button>`).join("") +
+    (L.length > 6 ? `<p class="note" style="margin:4px 0 0">und ${L.length - 6} weitere</p>` : "") + `<button class="lnk" data-ptall="${cur.y}" style="margin-top:6px">Alle privaten Termine ${cur.y} ›</button>`;
   el.hidden = false;
 }
+// Fenster „Alle privaten Termine“ eines Jahres (aus Startseite und Tag-Fenster)
+function ptAlleOeffnen(y) {
+  let H = `<div class="row" style="align-items:center;margin:0 0 6px"><button class="btn small" data-ptall="${y - 1}" aria-label="Jahr davor">‹</button><b style="flex:1;text-align:center">${y}</b><button class="btn small" data-ptall="${y + 1}" aria-label="Jahr danach">›</button></div>`, n = 0;
+  for (let m = 1; m <= 12; m++) { const tage = new Date(y, m, 0).getDate(), Z = [];
+    for (let t = 1; t <= tage; t++) ptTag(y, m, t).forEach(x => Z.push(`<button class="zrow" data-ptgo="${y}-${m}-${t}"><span><b>${kurzDat(new Date(y, m - 1, t))}</b> ${PT_ICON[x.k] || "📌"} ${esc(ptText(x))}${x.j ? ` <small>🔁 jährlich${x.seit ? " seit " + x.seit : ""}</small>` : ""}</span><b class="chev">›</b></button>`));
+    if (Z.length) { n += Z.length; H += `<h4 style="margin:12px 0 2px;font-size:14px;color:var(--navy2)">${MONATE_ANZ[m - 1]}</h4>` + Z.join(""); } }
+  if (!n) H += `<p class="note">Für ${y} sind keine privaten Termine eingetragen.</p>`;
+  H += `<p class="note" style="margin:10px 0 0">Antippen öffnet den Tag. Dort kannst du den Termin ändern oder löschen. 🔁 = kommt jedes Jahr wieder.</p>`;
+  $("ampT").textContent = "📌 Alle privaten Termine"; $("ampL").innerHTML = H; $("ampDlg").classList.add("open"); $("ampL").scrollTop = 0;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-ptall]"); if (b) { e.preventDefault(); ptAlleOeffnen(+b.dataset.ptall || cur.y); return; }
+  const g = e.target.closest("#ampL [data-ptgo]"); if (g) { const [y, m, t] = g.dataset.ptgo.split("-").map(Number); $("ampDlg").classList.remove("open"); cur = {y, m}; render(); openDayFn(t); } });
 $("ptHL").addEventListener("click", e => { const b = e.target.closest("[data-ptgo]"); if (!b) return; const [y, m, t] = b.dataset.ptgo.split("-").map(Number); cur.y = y; cur.m = m; render(); openDayFn(t); });
 function ptFuellen(d) {
-  const L = Array.isArray(d.pt) ? d.pt : [];
-  $("ptL").innerHTML = L.length ? L.map((x, i) => `<div class="zrow ptz"><span>${PT_ICON[x.k] || "📌"} <b>${esc(ptText(x))}</b>${x.x && x.k !== "Sonstiges" ? ` <small>${esc(x.k)}</small>` : ""}</span><button class="btn ghost small" data-ptdel="${i}" aria-label="Termin löschen">✕</button></div>`).join("") : `<p class="note" style="margin:0 0 6px">Noch kein privater Termin an diesem Tag.</p>`;
+  const L = Array.isArray(d.pt) ? d.pt : [], J = ptJaehrlich(cur.y, cur.m, openDay);
+  $("ptL").innerHTML = (L.length || J.length) ? L.map((x, i) => `<div class="zrow ptz"><span>${PT_ICON[x.k] || "📌"} <b>${esc(ptText(x))}</b>${x.x && x.k !== "Sonstiges" ? ` <small>${esc(x.k)}</small>` : ""}${x.j ? " <small>🔁 jährlich</small>" : ""}</span><button class="btn ghost small" data-ptdel="${i}" aria-label="Termin löschen">✕</button></div>`).join("") +
+    J.map(x => `<div class="zrow ptz"><span>${PT_ICON[x.k] || "📌"} <b>${esc(ptText(x))}</b> <small>🔁 jährlich seit ${x.seit}</small></span><button class="btn ghost small" data-ptdelj="${x.ref}" aria-label="Jährlichen Termin ganz löschen">✕</button></div>`).join("") : `<p class="note" style="margin:0 0 6px">Noch kein privater Termin an diesem Tag.</p>`;
   $("ptArt").innerHTML = PT_ARTEN.map(a => `<button class="ch${a === ptArt ? " on" : ""}" data-pta="${a}">${PT_ICON[a]} ${PT_LABEL[a] || a}</button>`).join("");
 }
 $("ptArt").addEventListener("click", e => { const b = e.target.closest("[data-pta]"); if (!b) return; ptArt = b.dataset.pta; ptFuellen(dayRec(false)); });
 $("ptAdd").onclick = () => {
   const x = $("ptX").value.trim(), uz = $("ptUz").value, bis = $("ptBis").value;
   if (!x && ptArt === "Sonstiges") { toast("Bitte kurz eintragen, was es ist."); $("ptX").focus(); return; }
-  const d = dayRec(true); d.pt = (Array.isArray(d.pt) ? d.pt : []).concat([{k: ptArt, x, uz, bis: uz ? bis : ""}]).sort((a, b) => (a.uz || "99") < (b.uz || "99") ? -1 : 1);
-  $("ptX").value = ""; $("ptUz").value = ""; $("ptBis").value = ""; touch(); fillDay(true); render(); toast("Privater Termin eingetragen.");
+  const neu = {k: ptArt, x, uz, bis: uz ? bis : ""}; if ($("ptJ") && $("ptJ").checked) neu.j = 1;
+  const d = dayRec(true); d.pt = (Array.isArray(d.pt) ? d.pt : []).concat([neu]).sort((a, b) => (a.uz || "99") < (b.uz || "99") ? -1 : 1);
+  $("ptX").value = ""; $("ptUz").value = ""; $("ptBis").value = ""; if ($("ptJ")) $("ptJ").checked = false; touch(); fillDay(true); render(); toast("Privater Termin eingetragen.");
 };
-$("ptL").addEventListener("click", e => { const b = e.target.closest("[data-ptdel]"); if (!b) return; const md = monthData(cur.y, cur.m, true), d = md.days[openDay]; if (!d || !d.pt) return;
+$("ptL").addEventListener("click", e => { const bj = e.target.closest("[data-ptdelj]");
+  if (bj) { const [y, m, t, i] = bj.dataset.ptdelj.split("-").map(Number), md = monthData(y, m, true), r = md.days[t];
+    if (r && Array.isArray(r.pt) && r.pt[i]) { r.pt.splice(i, 1); if (!r.pt.length) delete r.pt; if (!behalten(r)) delete md.days[t]; md.t = Date.now(); persist("m-" + mkey(y, m)); }
+    touch(); fillDay(true); render(); toast("Jährlicher Termin gelöscht (alle Jahre)."); return; }
+  const b = e.target.closest("[data-ptdel]"); if (!b) return; const md = monthData(cur.y, cur.m, true), d = md.days[openDay]; if (!d || !d.pt) return;
   d.pt.splice(+b.dataset.ptdel, 1); if (!d.pt.length) delete d.pt; if (!behalten(d)) delete md.days[openDay]; touch(); fillDay(true); render(); });
 // ---------- Gespeicherte Dienstzeiten (state.settings._zeiten, auch in der Sicherung)
 function zeitenListe() {
@@ -2406,7 +2434,7 @@ function icsText(von, bis, opt) { // von/bis: {y, m}
       const artOhne = opt.d && art && art !== "Dienst" && !abw && !(rec.b1 && rec.e1) && !(rec.b2 && rec.e2);
       if (!dienste.length && !abw && (tm || artOhne)) { const e = new Date(d); e.setDate(e.getDate() + 1);
         ev("t-" + dt(d), d, e, true, [artOhne ? artName(art) : "", tm || ""].filter(Boolean).join(" · "), rec.bem ? String(rec.bem) : ""); n++; }
-      if (opt.p && Array.isArray(rec.pt)) rec.pt.forEach((x, i) => { const b = hm(d, x.uz), sum = (x.x || PT_LABEL[x.k] || x.k) + (x.x && x.k !== "Sonstiges" ? " (" + x.k + ")" : "");
+      if (opt.p) ptTag(d.getFullYear(), d.getMonth() + 1, d.getDate(), rec).forEach((x, i) => { const b = hm(d, x.uz), sum = (x.x || PT_LABEL[x.k] || x.k) + (x.x && x.k !== "Sonstiges" ? " (" + x.k + ")" : "");
         if (b) { let e = hm(d, x.bis); if (!e || e <= b) { e = new Date(b); e.setHours(e.getHours() + 1); } ev("p-" + dt(d) + "-" + (i + 1), b, e, false, sum, ""); }
         else { const e = new Date(d); e.setDate(e.getDate() + 1); ev("p-" + dt(d) + "-" + (i + 1), d, e, true, sum, ""); } n++; });
     }
@@ -3727,6 +3755,7 @@ const ANLEITUNG = [
 document.addEventListener("click", e => { if (e.target.closest("[data-anl]")) { e.preventDefault(); if (window.anleitungZeigen) window.anleitungZeigen(ANLEITUNG, {intro: "Hier findest du alles zur Bedienung. Tippe ein Thema an oder suche oben.", fuss: "Arbeitszeit-App " + APP_VERSION}); } });
 // ---------- 2.02: Was ist neu? – erscheint nach einem Update einmal, jederzeit unter ⚙︎
 const WAS_NEU = [
+  ["2.17", "19.12.2026", ["Startseite: private Termine nur noch aus dem angezeigten Monat – Dezember-Termine verschwinden im Januar (gelöscht wird nichts, sie bleiben am Tag).", "Private Termine: Haken „🔁 Jedes Jahr wiederholen“ – der Termin erscheint jedes Jahr am selben Tag.", "Neu: „Alle privaten Termine“ eines Jahres auf einen Blick (Startseite und Tag-Fenster), Antippen öffnet den Tag."]],
   ["2.16", "18.12.2026", ["Private Termine: neue Art 🏫 „Beweglicher Ferientag / schulfrei“."]],
   ["2.15", "18.12.2026", ["Schulferien geprüft (KMK): Januar bis September 2026 fehlten ganz (Winter-, Oster-, Pfingst- und Sommerferien 2026) – jetzt drin. Neu auch das Schuljahr 2028/29.", "Schuljahre 2026/27 und 2027/28 stimmen mit der KMK überein, z. B. Rheinland-Pfalz Weihnachtsferien 23.12.2026–08.01.2027."]],
   ["2.14", "18.12.2026", ["Neu: 🔄 „Übertrag Vorjahr“ – alle Stände vom 31.12. in einem Fenster eintragen: Überstunden, Resturlaub, Zusatzurlaub, Nachtstunden (Zulage und Zusatzurlaub) und F-Tage.", "Zu finden ganz oben unter ⚙︎ → Dienst, in „Konten“ und im Dezember/Januar bei den Hinweisen. Leer lassen = die App rechnet selbst aus dem Vorjahr."]],
